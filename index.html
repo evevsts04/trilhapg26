@@ -276,7 +276,7 @@
     };
 
     const ADMIN_EMAILS = [
-      "evevsts04@outlook.com"
+      "everaldo.vsantos@gmail.com"
     ];
 
     function isAdminUser() {
@@ -432,7 +432,6 @@
       return d.toISOString().slice(0, 10);
     }
 
-    // Remove propriedades com valor undefined para evitar falhas de gravação no Firestore
     function sanitizeFirestoreData(val) {
       if (val === undefined) return null;
       if (val === null || typeof val !== 'object') return val;
@@ -1033,57 +1032,6 @@
         return container.innerHTML;
       },
 
-      generateOfflineQuestions(trail) {
-        const sections = trail.sections || [];
-        if (!sections.length) return [];
-        const statements = [];
-        sections.forEach((sec) => {
-          String(sec.rawText || '')
-            .split(/(?<=[.!?])\s+|\n+/)
-            .map((s) => s.replace(/\s+/g, ' ').trim())
-            .filter((s) => s.length >= 45 && s.length <= 260 && !s.endsWith(':'))
-            .forEach((s) => statements.push({ subtitulo: sec.subtitulo, text: s }));
-        });
-        if (statements.length < 2) return [];
-
-        const makeDistortedFalse = (sentence) => {
-          const swaps = [
-            [/\bnão\s+/i, ''], [/\bsomente\b/gi, 'indistintamente'], [/\bapenas\b/gi, 'obrigatoriamente'],
-            [/\bfacultativo\b/gi, 'proibido'], [/\bobrigatório\b/gi, 'facultativo'],
-            [/\bdiurnos?\b/gi, 'exclusivamente noturnos'], [/\bfêmea\b/gi, 'macho'],
-            [/\b(\d+)\b/, (_, n) => String(Number(n) + 15)]
-          ];
-          for (const [rx, rep] of swaps) if (rx.test(sentence)) return sentence.replace(rx, rep);
-          return `Diferentemente do previsto na teoria, ${sentence.charAt(0).toLowerCase() + sentence.slice(1).replace(/\.$/, '')} apenas em caráter excepcional.`;
-        };
-
-        const qs = [];
-        const usedIndexes = new Set();
-        for (let i = 0; i < Math.min(5, statements.length); i++) {
-          const idx = i % statements.length;
-          if (usedIndexes.has(idx)) continue;
-          usedIndexes.add(idx);
-          const target = statements[idx];
-          const distractors = [makeDistortedFalse(target.text)];
-          for (let j = 1; j < statements.length && distractors.length < 3; j++) {
-            const other = statements[(idx + j) % statements.length];
-            const distorted = makeDistortedFalse(other.text);
-            if (!distractors.includes(distorted) && distorted !== target.text) distractors.push(distorted);
-          }
-          while (distractors.length < 3) distractors.push(`Nenhuma das disposições teóricas anteriores aplica-se ao tema ${target.subtitulo}.`);
-          const indexed = [target.text, ...distractors.slice(0, 3)].map((txt, pos) => ({ txt, isCorrect: pos === 0 })).sort(() => Math.random() - 0.5);
-          qs.push({
-            id: uid(`${trail.id}_q`), tipo: 'multiple_choice', topicoRef: target.subtitulo,
-            enunciado: `Com base no estudo teórico sobre "${target.subtitulo}", assinale a alternativa CORRETA:`,
-            opcoes: indexed.map((x) => x.txt),
-            respostaCorreta: indexed.findIndex((x) => x.isCorrect),
-            fundamentacao: target.text,
-            dicaBanca: 'Questão gerada no modo offline.'
-          });
-        }
-        return qs.slice(0, 5);
-      },
-
       async callGemini(prompt) {
         const key = (localStorage.getItem(LS_KEYS.GEMINI_KEY) || '').trim();
         if (!key) throw new Error('Chave da API Gemini não configurada.');
@@ -1378,16 +1326,13 @@ Retorne APENAS JSON: {"questions":[{"disciplineId":"${slot.defaultDiscId}","topi
         return `<div class="overflow-x-auto my-3 rounded-xl border border-slate-200 dark:border-slate-700"><table class="w-full text-xs border-collapse">${rowsHtml}</table></div>`;
       },
 
-      // Quebra blocos de "Como a Banca IBAM Cobra na Prática" em enunciado, alternativas A-D e gabarito
       formatExamExampleBlock(plainText) {
         const safe = escHtml(plainText);
 
-        // Caso 1: Linha de Gabarito Comentado ("Gabarito Comentado — Letra C: ...")
         if (/^GABARITO\s+COMENTADO\b/i.test(plainText)) {
           return `<div class="ibam-q-gab-line"><p class="text-xs sm:text-sm font-bold text-emerald-900 dark:text-emerald-200">${safe}</p></div>`;
         }
 
-        // Caso 2: Bloco contendo "Enunciado:" e alternativas "A) ... B) ... C) ... D) ..." coladas em texto corrido
         const hasEnunciado = /\bEnunciado\s*:/i.test(plainText);
         const hasAltA = /(?:^|\s)A\)\s+/i.test(plainText) && /(?:^|\s)B\)\s+/i.test(plainText);
 
@@ -1396,12 +1341,10 @@ Retorne APENAS JSON: {"questions":[{"disciplineId":"${slot.defaultDiscId}","topi
           const beforeEnun = (enunSplit[0] || '').trim();
           const rest = (enunSplit[1] || '').trim();
 
-          // Separa o enunciado antes da primeira alternativa "A)"
           const firstAltMatch = rest.match(/^(.*?)\s+A\)\s+([\s\S]+)$/i);
           const enunText = firstAltMatch ? firstAltMatch[1].trim() : rest;
           const optsRaw = firstAltMatch ? 'A) ' + firstAltMatch[2].trim() : '';
 
-          // Separa alternativas A), B), C), D), E) mesmo quando vêm na mesma linha
           const optParts = optsRaw
             ? optsRaw.split(/\s+(?=[A-E]\)\s+)/i).map((s) => s.trim()).filter(Boolean)
             : [];
@@ -1419,7 +1362,6 @@ Retorne APENAS JSON: {"questions":[{"disciplineId":"${slot.defaultDiscId}","topi
           `;
         }
 
-        // Caso 3: Apenas alternativas A) B) C) D) em sequência
         if (hasAltA) {
           const optParts = plainText.split(/\s+(?=[A-E]\)\s+)/i).map((s) => s.trim()).filter(Boolean);
           return `
@@ -1429,7 +1371,6 @@ Retorne APENAS JSON: {"questions":[{"disciplineId":"${slot.defaultDiscId}","topi
           `;
         }
 
-        // Caso 4: Cabeçalho de Exemplo Comentado ("EXEMPLO COMENTADO 01 — ...")
         return `<div class="ibam-callout-example"><p class="text-xs sm:text-sm font-black text-indigo-700 dark:text-indigo-300">${safe}</p></div>`;
       },
 
@@ -1622,6 +1563,7 @@ Retorne APENAS JSON: {"questions":[{"disciplineId":"${slot.defaultDiscId}","topi
         };
       }
     };
+
     // =========================================================================
     // 10. MOTOR SRS
     // =========================================================================
@@ -1672,7 +1614,6 @@ Retorne APENAS JSON: {"questions":[{"disciplineId":"${slot.defaultDiscId}","topi
         return due;
       }
     };
-
     // =========================================================================
     // 11. PLAYER (LEITURA + LIDO / QUIZ / SRS / SIMULADO / BOLHAS + ATALHOS)
     // =========================================================================
@@ -1767,16 +1708,12 @@ Retorne APENAS JSON: {"questions":[{"disciplineId":"${slot.defaultDiscId}","topi
         const t = state.trails.find((x) => x.id === trailId);
         if (!t) return;
         if (!t.questions || !t.questions.length) {
-          t.questions = IBAMTheoryEngine.generateOfflineQuestions(t);
-          persistState(true);
-        }
-        if (!t.questions.length) {
-          showToast('Peça ao Administrador para gerar as questões desta trilha.', 'warn');
+          showToast('Nenhuma questão cadastrada nesta trilha. Use "📥 Questões (JSON)" ou "✨ IA IBAM".', 'warn');
           return;
         }
         this.stopTimer();
         this.mode = 'trail_quiz'; this.trail = t; this.examMeta = null; this.title = `Quiz IBAM — ${t.title}`;
-        this.questions = t.questions.slice(0, 5).map((q) => ({ ...q, trailId: t.id, disciplineId: t.disciplineId }));
+        this.questions = t.questions.map((q) => ({ ...q, trailId: t.id, disciplineId: t.disciplineId }));
         this.qIndex = 0; this.hits = 0; this.answered = false;
         document.getElementById('player-exam-timer').classList.add('hidden');
         document.getElementById('player-overlay').classList.remove('hidden');
@@ -2076,7 +2013,7 @@ Retorne APENAS JSON: {"questions":[{"disciplineId":"${slot.defaultDiscId}","topi
         const d = getDiscipline(t.disciplineId);
         const hideMarksCls = state.settings.showMarks ? '' : 'hide-marks';
         const fontSize = state.settings.fontSize || 16;
-        const qCount = Math.min(5, (t.questions || []).length);
+        const qCount = (t.questions || []).length;
         const admin = isAdminUser();
         const readMap = state.progress[t.id]?.readSections || {};
         const secs = t.sections || [];
@@ -2097,9 +2034,10 @@ Retorne APENAS JSON: {"questions":[{"disciplineId":"${slot.defaultDiscId}","topi
                 <button type="button" onclick="Player.changeFontSize(-1)" class="px-2.5 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-black">A-</button>
                 <button type="button" onclick="Player.changeFontSize(1)" class="px-2.5 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-black">A+</button>
               </div>
-              <div class="flex items-center gap-1.5">
+              <div class="flex flex-wrap items-center gap-1.5">
                 <button type="button" onclick="App.toggleTrailPriority('${t.id}')" class="px-2.5 py-1.5 rounded-xl text-xs font-extrabold ${t.isHighPriority ? 'bg-orange-500 text-white' : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'}">⭐ Foco</button>
-                ${admin ? `<button type="button" onclick="App.promptUpgradeAI('${t.id}', false)" class="px-3 py-1.5 rounded-xl bg-violet-100 dark:bg-violet-950/60 text-violet-700 dark:text-violet-300 text-xs font-extrabold">✨ IA IBAM (5q)</button>` : ''}
+                <button type="button" onclick="App.openImportTrailQuestionsModal('${t.id}')" class="px-3 py-1.5 rounded-xl bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 text-xs font-extrabold">📥 Questões (JSON)</button>
+                ${admin ? `<button type="button" onclick="App.promptUpgradeAI('${t.id}', false)" class="px-3 py-1.5 rounded-xl bg-violet-100 dark:bg-violet-950/60 text-violet-700 dark:text-violet-300 text-xs font-extrabold">✨ IA IBAM</button>` : ''}
                 <button type="button" onclick="App.confirmDeleteTrail('${t.id}')" class="px-2.5 py-1.5 rounded-xl bg-rose-100 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 text-xs font-extrabold" title="Excluir trilha inteira">🗑️ Trilha</button>
               </div>
             </div>
@@ -2137,9 +2075,19 @@ Retorne APENAS JSON: {"questions":[{"disciplineId":"${slot.defaultDiscId}","topi
               }).join('')}
             </div>
 
-            <button type="button" onclick="Player.openTrailQuiz('${t.id}')" class="w-full py-4 rounded-2xl bg-indigo-600 hover:bg-indigo-700 text-white font-black text-sm shadow-lg transition">
-              🎯 Ir para Fase 2: Quiz Banca IBAM (${qCount} ${qCount === 1 ? 'questão' : 'questões'}) →
-            </button>
+            ${qCount > 0 ? `
+              <button type="button" onclick="Player.openTrailQuiz('${t.id}')" class="w-full py-4 rounded-2xl bg-indigo-600 hover:bg-indigo-700 text-white font-black text-sm shadow-lg transition">
+                🎯 Ir para Fase 2: Quiz Banca IBAM (${qCount} ${qCount === 1 ? 'questão' : 'questões'}) →
+              </button>
+            ` : `
+              <div class="bg-white dark:bg-slate-900 rounded-2xl border border-dashed border-slate-300 dark:border-slate-700 p-4 flex flex-wrap items-center justify-between gap-3">
+                <p class="text-xs font-bold text-slate-500">Nenhuma questão vinculada a esta trilha ainda.</p>
+                <div class="flex gap-2">
+                  <button type="button" onclick="App.openImportTrailQuestionsModal('${t.id}')" class="px-4 py-2.5 rounded-xl bg-emerald-600 text-white text-xs font-black">📥 Importar Questões (JSON)</button>
+                  ${admin ? `<button type="button" onclick="App.promptUpgradeAI('${t.id}', false)" class="px-4 py-2.5 rounded-xl bg-violet-600 text-white text-xs font-black">✨ Gerar com IA</button>` : ''}
+                </div>
+              </div>
+            `}
           </div>
         `;
       },
@@ -2492,7 +2440,7 @@ Retorne APENAS JSON: {"questions":[{"disciplineId":"${slot.defaultDiscId}","topi
     });
 
     // =========================================================================
-    // 12. CONTROLADOR PRINCIPAL (6 ABAS + EDITAL VERTICALIZADO + MÚLTIPLOS DOCX)
+    // 12. CONTROLADOR PRINCIPAL (6 ABAS + IMPORTAR QUESTÕES JSON POR TRILHA)
     // =========================================================================
     const App = {
       tab: 'trilhas',
@@ -2759,23 +2707,26 @@ Retorne APENAS JSON: {"questions":[{"disciplineId":"${slot.defaultDiscId}","topi
                   const unlocked = idx === 0 || !!state.progress[list[idx - 1].id]?.mastered;
                   const readCount = Object.values(prog.readSections || {}).filter(Boolean).length;
                   const secTotal = (t.sections || []).length;
+                  const qLen = (t.questions || []).length;
                   return `
                     <div class="bg-white dark:bg-slate-900 rounded-2xl border ${prog.mastered ? 'border-emerald-300 dark:border-emerald-800' : unlocked ? 'border-slate-200 dark:border-slate-800' : 'opacity-70 border-slate-200/60'} p-4 shadow-sm flex flex-col justify-between gap-3">
                       <div>
                         <div class="flex items-center justify-between gap-1.5 mb-1.5">
                           <span class="text-[10px] font-black uppercase text-indigo-600 dark:text-indigo-400">Etapa ${idx + 1} • ${escHtml(t.breadcrumb || '')}</span>
-                          <span class="px-2 py-0.5 rounded-full text-[10px] font-black bg-slate-100 dark:bg-slate-800">${t.origemIa ? '✨ IA' : '⚡ Integral'}</span>
+                          <span class="px-2 py-0.5 rounded-full text-[10px] font-black bg-slate-100 dark:bg-slate-800">${t.origemIa ? '✨ IA' : qLen > 0 ? '📝 JSON' : '📖 Teoria'}</span>
                         </div>
                         <h3 class="font-black text-sm sm:text-base">${escHtml(t.title)}</h3>
-                        <p class="text-xs text-slate-500 mt-0.5">${escHtml(t.subtitle)} • ${readCount}/${secTotal} lidas • ${(t.questions || []).length} questões</p>
+                        <p class="text-xs text-slate-500 mt-0.5">${escHtml(t.subtitle)} • ${readCount}/${secTotal} lidas • ${qLen} questão(ões)</p>
                       </div>
-                      <div class="flex items-center gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
+                      <div class="flex flex-wrap items-center gap-1.5 pt-2 border-t border-slate-100 dark:border-slate-800">
                         ${unlocked ? `
-                          <button type="button" onclick="Player.openTrailRead('${t.id}')" class="flex-1 py-2 rounded-xl bg-indigo-600 text-white text-xs font-extrabold">${prog.mastered ? '✅ Revisar Teoria' : '📖 Estudar & Praticar'}</button>
-                          ${admin ? `<button type="button" onclick="App.promptUpgradeAI('${t.id}', false)" class="px-2.5 py-2 rounded-xl bg-violet-100 text-violet-700 text-[11px] font-extrabold">✨ IA</button>` : ''}
+                          <button type="button" onclick="Player.openTrailRead('${t.id}')" class="flex-1 min-w-[120px] py-2 rounded-xl bg-indigo-600 text-white text-xs font-extrabold">${prog.mastered ? '✅ Revisar' : '📖 Estudar'}</button>
+                          <button type="button" onclick="App.openImportTrailQuestionsModal('${t.id}')" class="px-2.5 py-2 rounded-xl bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 text-[11px] font-extrabold" title="Importar Questões (JSON) nesta trilha">📥 Questões (JSON)</button>
+                          ${admin ? `<button type="button" onclick="App.promptUpgradeAI('${t.id}', false)" class="px-2.5 py-2 rounded-xl bg-violet-100 text-violet-700 text-[11px] font-extrabold" title="Gerar questões com IA">✨ IA</button>` : ''}
                           <button type="button" onclick="App.confirmDeleteTrail('${t.id}')" class="px-2.5 py-2 rounded-xl bg-rose-100 dark:bg-rose-950/50 text-rose-600 text-[11px] font-extrabold" title="Excluir trilha inteira">🗑️</button>
                         ` : `
                           <span class="flex-1 py-2 text-center rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-500 text-xs font-extrabold">🔒 Conclua a Etapa ${idx} com 100%</span>
+                          <button type="button" onclick="App.openImportTrailQuestionsModal('${t.id}')" class="px-2.5 py-2 rounded-xl bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 text-[11px] font-extrabold" title="Importar Questões (JSON)">📥 JSON</button>
                           ${admin ? `<button type="button" onclick="App.confirmDeleteTrail('${t.id}')" class="px-2.5 py-2 rounded-xl bg-rose-100 dark:bg-rose-950/50 text-rose-600 text-[11px] font-extrabold" title="Excluir trilha">🗑️</button>` : ''}
                         `}
                       </div>
@@ -2786,6 +2737,133 @@ Retorne APENAS JSON: {"questions":[{"disciplineId":"${slot.defaultDiscId}","topi
             `}
           </div>
         `;
+      },
+
+      // --- MODAL: IMPORTAR QUESTÕES (JSON) DIRETAMENTE DENTRO DE UMA TRILHA ---
+      openImportTrailQuestionsModal(trailId) {
+        const t = state.trails.find((x) => x.id === trailId);
+        if (!t) return;
+        const currentCount = (t.questions || []).length;
+
+        Modal.open(`
+          <div class="space-y-4">
+            <div class="flex items-center justify-between">
+              <h3 class="font-black text-base">📥 Importar Questões (JSON) na Trilha</h3>
+              <button type="button" onclick="Modal.close()" class="text-slate-400 font-bold">✕</button>
+            </div>
+            <div class="p-3 rounded-2xl bg-indigo-50/70 dark:bg-indigo-950/40 border border-indigo-200/70 dark:border-indigo-800/70 text-xs">
+              <p class="font-black text-indigo-700 dark:text-indigo-300 truncate">${escHtml(t.title)}</p>
+              <p class="text-[11px] text-slate-500 mt-0.5">Questões atuais nesta trilha: <strong>${currentCount}</strong></p>
+            </div>
+            <div class="space-y-2.5">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <label for="tq-json-file" class="px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 text-xs font-extrabold cursor-pointer">
+                  📄 Selecionar arquivo .json
+                  <input id="tq-json-file" name="tq-json-file" type="file" accept=".json" class="hidden" onchange="App.loadTrailQuestionsJsonFile(this.files[0])" />
+                </label>
+                <button type="button" onclick="App.fillSampleTrailQuestionsJson()" class="text-[11px] font-extrabold text-indigo-600 dark:text-indigo-400 underline">Inserir modelo de exemplo</button>
+              </div>
+              <textarea id="tq-json-raw" name="tq-json-raw" rows="7" placeholder='[{"enunciado":"...","opcoes":["A","B","C","D"],"respostaCorreta":0,"fundamentacao":"...","dicaBanca":"..."}]' class="w-full p-3 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-mono"></textarea>
+              <div class="flex items-center gap-4 text-xs font-bold">
+                <label class="flex items-center gap-1.5 cursor-pointer">
+                  <input type="radio" name="tq-mode" value="replace" checked class="accent-indigo-600" />
+                  <span>Substituir questões da trilha</span>
+                </label>
+                <label class="flex items-center gap-1.5 cursor-pointer">
+                  <input type="radio" name="tq-mode" value="append" class="accent-indigo-600" />
+                  <span>Adicionar às existentes</span>
+                </label>
+              </div>
+            </div>
+            <button type="button" onclick="App.saveTrailQuestionsFromJson('${t.id}')" class="w-full py-3 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black shadow">✅ Salvar Questões na Trilha</button>
+          </div>
+        `);
+      },
+
+      async loadTrailQuestionsJsonFile(file) {
+        if (!file) return;
+        try {
+          const text = await file.text();
+          const box = document.getElementById('tq-json-raw');
+          if (box) box.value = text;
+          showToast('Arquivo JSON carregado!', 'info');
+        } catch (e) {
+          showToast('Não foi possível ler o arquivo.', 'error');
+        }
+      },
+
+      fillSampleTrailQuestionsJson() {
+        const sample = [
+          {
+            topicoRef: "Compreensão x Interpretação",
+            enunciado: "De acordo com as regras de leitura para provas da banca IBAM, assinale a alternativa CORRETA:",
+            opcoes: [
+              "A compreensão textual exige localizar o que está explicitamente declarado no texto ou reescrito por paráfrase.",
+              "A interpretação textual autoriza o candidato a utilizar opiniões pessoais mesmo contrariando o texto.",
+              "A compreensão e a interpretação representam operações mentais idênticas para a banca IBAM.",
+              "Na banca IBAM, respostas corretas dispensam qualquer âncora objetiva no texto-base."
+            ],
+            respostaCorreta: 0,
+            fundamentacao: "Compreender é decodificar o que está explicitamente escrito na superfície do texto ou por meio de sinônimos (paráfrase).",
+            dicaBanca: "Comandos como 'Segundo o texto' pedem compreensão; 'Infere-se' pede interpretação."
+          }
+        ];
+        const box = document.getElementById('tq-json-raw');
+        if (box) box.value = JSON.stringify(sample, null, 2);
+      },
+
+      saveTrailQuestionsFromJson(trailId) {
+        const t = state.trails.find((x) => x.id === trailId);
+        if (!t) return;
+        try {
+          const raw = (document.getElementById('tq-json-raw')?.value || '').trim();
+          if (!raw) throw new Error('Cole o JSON de questões ou selecione um arquivo .json.');
+          const parsed = JSON.parse(raw);
+          const list = Array.isArray(parsed) ? parsed : (Array.isArray(parsed.questions) ? parsed.questions : null);
+          if (!list || !list.length) throw new Error('O JSON precisa conter uma lista de questões (array ou campo "questions").');
+
+          const letterMap = { A: 0, B: 1, C: 2, D: 3, E: 4 };
+          const normalized = list.map((q, idx) => {
+            if (!q || !q.enunciado || !Array.isArray(q.opcoes) || q.opcoes.length < 2) {
+              throw new Error(`Questão #${idx + 1} inválida: informe "enunciado" e "opcoes" (lista).`);
+            }
+            let ans = q.respostaCorreta;
+            if (typeof ans === 'string') {
+              const up = ans.trim().toUpperCase();
+              ans = letterMap[up] !== undefined ? letterMap[up] : Number(up);
+            }
+            ans = Number(ans);
+            if (Number.isNaN(ans) || ans < 0 || ans >= q.opcoes.length) {
+              throw new Error(`Questão #${idx + 1}: "respostaCorreta" inválida (use 0 a ${q.opcoes.length - 1} ou A-D).`);
+            }
+            return {
+              id: q.id || uid(`${t.id}_q_${idx}`),
+              tipo: 'multiple_choice',
+              topicoRef: q.topicoRef || t.title,
+              enunciado: String(q.enunciado).trim(),
+              opcoes: q.opcoes.map((o) => String(o).trim()),
+              respostaCorreta: ans,
+              fundamentacao: q.fundamentacao ? String(q.fundamentacao).trim() : '',
+              dicaBanca: q.dicaBanca ? String(q.dicaBanca).trim() : ''
+            };
+          });
+
+          const mode = document.querySelector('input[name="tq-mode"]:checked')?.value || 'replace';
+          t.questions = mode === 'append' ? [...(t.questions || []), ...normalized] : normalized;
+          t.origemIa = false;
+
+          persistState(true, isAdminUser());
+          Modal.close();
+          showToast(`${normalized.length} questão(ões) salva(s) na trilha!`, 'success');
+
+          if (!document.getElementById('player-overlay').classList.contains('hidden') && Player.mode === 'read') {
+            Player.renderRead();
+          } else {
+            this.render();
+          }
+        } catch (e) {
+          showToast('Erro no JSON: ' + e.message, 'error');
+        }
       },
 
       viewRevisoes() {
@@ -2951,7 +3029,7 @@ Retorne APENAS JSON: {"questions":[{"disciplineId":"${slot.defaultDiscId}","topi
 
       launchFullExamFromBank(roleId, openAsBubbles = false) {
         const exam = IBAMTheoryEngine.buildFullExamFromBank(roleId);
-        if (!exam || exam.questions.length === 0) { showToast('Importe apostilas ou gere um simulado antes de iniciar.', 'warn'); return; }
+        if (!exam || exam.questions.length === 0) { showToast('Importe questões (JSON) nas trilhas ou gere um simulado antes de iniciar.', 'warn'); return; }
         if (openAsBubbles) Player.openBubbleSheet(exam, false);
         else Player.openFullExam(exam);
       },
@@ -2989,7 +3067,7 @@ Retorne APENAS JSON: {"questions":[{"disciplineId":"${slot.defaultDiscId}","topi
         Player.openQueue('simulado', pool, '🎯 Treino Rápido');
       },
 
-      // --- ABA 3: IMPORTAR APOSTILA (SUPORTA MÚLTIPLOS .DOCX) ---
+      // --- ABA 3: IMPORTAR APOSTILA ---
       viewImportar() {
         const discs = getAllDisciplines(state.selectedRole || 'all');
         const draft = this.importDraft;
@@ -3010,7 +3088,7 @@ Retorne APENAS JSON: {"questions":[{"disciplineId":"${slot.defaultDiscId}","topi
               <div id="docx-dropzone" class="border-2 border-dashed border-indigo-300 dark:border-indigo-700 rounded-2xl p-6 text-center bg-indigo-50/40 dark:bg-indigo-950/20 cursor-pointer">
                 <input id="docx-input" name="docx-input" type="file" accept=".docx" multiple class="hidden" onchange="App.handleDocxFiles(this.files)" />
                 <p class="text-xs sm:text-sm font-black">📄 Clique ou arraste um ou mais arquivos .docx aqui</p>
-                <p class="text-[11px] text-slate-400 mt-1">Organiza automaticamente por tópico do edital preservando tabelas, listas e texto literal.</p>
+                <p class="text-[11px] text-slate-400 mt-1">Importa o conteúdo teórico integral. Depois você pode adicionar questões via JSON dentro de cada trilha.</p>
               </div>
               <details class="rounded-2xl border border-slate-200 dark:border-slate-800 p-3">
                 <summary class="text-xs font-extrabold cursor-pointer">✍️ Ou colar texto manualmente</summary>
@@ -3023,10 +3101,10 @@ Retorne APENAS JSON: {"questions":[{"disciplineId":"${slot.defaultDiscId}","topi
             ${draft ? `
               <div class="bg-white dark:bg-slate-900 rounded-3xl border border-indigo-200 p-5 space-y-3">
                 <div class="flex flex-wrap justify-between items-center gap-2">
-                  <p class="text-xs font-black text-emerald-600">✅ ${draft.trails.length} trilha(s) • ${draft.mappedSubtopics} unidade(s) extraídas (100% do conteúdo)</p>
+                  <p class="text-xs font-black text-emerald-600">✅ ${draft.trails.length} trilha(s) • ${draft.mappedSubtopics} unidade(s) extraídas</p>
                   <div class="flex gap-2">
-                    <button type="button" onclick="App.commitImport(false)" class="px-4 py-2 rounded-xl bg-slate-900 text-white text-xs font-black">⚡ Importar Integral</button>
-                    ${admin ? `<button type="button" onclick="App.commitImport(true)" class="px-4 py-2 rounded-xl bg-indigo-600 text-white text-xs font-black">✨ Importar + IA (5q)</button>` : ''}
+                    <button type="button" onclick="App.commitImport(false)" class="px-4 py-2 rounded-xl bg-slate-900 text-white text-xs font-black">📖 Salvar Trilhas (Teoria)</button>
+                    ${admin ? `<button type="button" onclick="App.commitImport(true)" class="px-4 py-2 rounded-xl bg-indigo-600 text-white text-xs font-black">✨ Salvar + IA (5q)</button>` : ''}
                   </div>
                 </div>
                 <div id="import-progress" class="hidden text-xs font-extrabold text-indigo-600"></div>
@@ -3097,9 +3175,9 @@ Retorne APENAS JSON: {"questions":[{"disciplineId":"${slot.defaultDiscId}","topi
           if (progEl) progEl.textContent = `⏳ Salvando trilha ${i + 1} de ${chosen.length}: ${t.title}...`;
           if (useAI && isAdminUser()) {
             try { await IBAMTheoryEngine.upgradeTrailWithAI(t, false); }
-            catch (e) { t.questions = IBAMTheoryEngine.generateOfflineQuestions(t); }
+            catch (e) { t.questions = []; }
           } else {
-            t.questions = IBAMTheoryEngine.generateOfflineQuestions(t);
+            t.questions = [];
           }
           state.trails.push(t);
         }
