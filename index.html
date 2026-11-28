@@ -1707,14 +1707,71 @@ Retorne APENAS JSON: {"questions":[{"disciplineId":"${slot.defaultDiscId}","topi
       questions: [],
       qIndex: 0,
       hits: 0,
+      objectiveTotal: 0,
       answered: false,
       userAnswers: {},
+      discursiveState: {},
       title: '',
       timerSec: 300,
       timerRunning: false,
       timerHandle: null,
       highlightMode: false,
       highlightColor: 'yellow',
+
+      isDiscursiveQuestion(q) {
+        if (!q) return false;
+        const tipoNorm = String(q.tipo || '').trim().toLowerCase();
+        if (['discursiva', 'discursive', 'caderno', 'aberta'].includes(tipoNorm)) return true;
+        return !Array.isArray(q.opcoes) || q.opcoes.length === 0;
+      },
+
+      getDiscursiveAnswerKey(q) {
+        if (!q) return '';
+        if (Array.isArray(q.pontoChaveRevisao) && q.pontoChaveRevisao.length) {
+          return q.pontoChaveRevisao.map((p) => `• ${String(p)}`).join('\n');
+        }
+        return String(q.pontoChaveRevisao || q.padraoResposta || q.fundamentacao || '').trim();
+      },
+
+      ensureDiscursiveRecord(qId) {
+        if (!this.discursiveState[qId]) {
+          this.discursiveState[qId] = {
+            stage: 'choice', // 'choice' | 'writing' | 'notebook_later' | 'evaluated'
+            draftText: '',
+            completed: false
+          };
+        }
+        return this.discursiveState[qId];
+      },
+
+      setDiscursiveStage(qId, stage) {
+        const rec = this.ensureDiscursiveRecord(qId);
+        const ta = document.getElementById(`disc-textarea-${qId}`);
+        if (ta) rec.draftText = ta.value;
+        rec.stage = stage;
+        if (stage === 'evaluated') {
+          if (!state.progress[qId + '_disc']) {
+            // mantém registro local da sessão e marca concluída quando avaliado
+          }
+          rec.completed = true;
+        }
+        this.renderQuestion();
+      },
+
+      saveDiscursiveDraftText(qId, val) {
+        const rec = this.ensureDiscursiveRecord(qId);
+        rec.draftText = val;
+      },
+
+      toggleDiscursiveCompleted(qId) {
+        const rec = this.ensureDiscursiveRecord(qId);
+        const ta = document.getElementById(`disc-textarea-${qId}`);
+        if (ta) rec.draftText = ta.value;
+        rec.completed = !rec.completed;
+        if (rec.completed) rec.stage = 'evaluated';
+        showToast(rec.completed ? 'Questão discursiva marcada como revisada/concluída!' : 'Marcação de concluída removida.', 'info');
+        this.renderQuestion();
+      },
 
       saveExamDraft() {
         if (!['full_exam', 'bubble_sheet'].includes(this.mode) || !this.examMeta) return;
@@ -1747,8 +1804,10 @@ Retorne APENAS JSON: {"questions":[{"disciplineId":"${slot.defaultDiscId}","topi
         this.questions = draft.questions;
         this.qIndex = draft.qIndex || 0;
         this.hits = 0;
+        this.objectiveTotal = 0;
         this.answered = false;
         this.userAnswers = draft.userAnswers || {};
+        this.discursiveState = {};
         this.stopTimer();
         const badge = document.getElementById('player-exam-timer');
         if (draft.timerSec && draft.timerSec > 0) {
@@ -1883,7 +1942,7 @@ Retorne APENAS JSON: {"questions":[{"disciplineId":"${slot.defaultDiscId}","topi
         this.stopTimer();
         this.mode = 'trail_quiz'; this.trail = t; this.examMeta = null; this.title = `Quiz IBAM — ${t.title}`;
         this.questions = t.questions.map((q) => ({ ...q, trailId: t.id, disciplineId: t.disciplineId }));
-        this.qIndex = 0; this.hits = 0; this.answered = false;
+        this.qIndex = 0; this.hits = 0; this.objectiveTotal = 0; this.answered = false; this.discursiveState = {};
         document.getElementById('player-exam-timer').classList.add('hidden');
         document.getElementById('player-overlay').classList.remove('hidden');
         this.renderQuestion();
@@ -1893,7 +1952,7 @@ Retorne APENAS JSON: {"questions":[{"disciplineId":"${slot.defaultDiscId}","topi
         if (!list || !list.length) { showToast('Nenhuma questão disponível nesta fila.', 'warn'); return; }
         this.stopTimer();
         this.mode = mode; this.trail = null; this.examMeta = null; this.title = title;
-        this.questions = list; this.qIndex = 0; this.hits = 0; this.answered = false;
+        this.questions = list; this.qIndex = 0; this.hits = 0; this.objectiveTotal = 0; this.answered = false; this.discursiveState = {};
         document.getElementById('player-exam-timer').classList.add('hidden');
         document.getElementById('player-overlay').classList.remove('hidden');
         this.renderQuestion();
@@ -1923,7 +1982,7 @@ Retorne APENAS JSON: {"questions":[{"disciplineId":"${slot.defaultDiscId}","topi
         if (!examObj || !examObj.questions || !examObj.questions.length) { showToast('Nenhum simulado disponível.', 'warn'); return; }
         if (examObj.isQuickKeyOnly) { this.openBubbleSheet(examObj, false); return; }
         this.mode = 'full_exam'; this.trail = null; this.examMeta = examObj; this.title = examObj.title;
-        this.questions = examObj.questions; this.qIndex = 0; this.hits = 0; this.answered = false; this.userAnswers = {};
+        this.questions = examObj.questions; this.qIndex = 0; this.hits = 0; this.objectiveTotal = 0; this.answered = false; this.userAnswers = {}; this.discursiveState = {};
         this.startExamClock(examObj.durationMin || 180);
         this.saveExamDraft();
         document.getElementById('player-overlay').classList.remove('hidden');
@@ -2285,6 +2344,82 @@ Retorne APENAS JSON: {"questions":[{"disciplineId":"${slot.defaultDiscId}","topi
         this.renderQuestion();
       },
 
+      renderDiscursiveCard(q) {
+        const rec = this.ensureDiscursiveRecord(q.id);
+        const keyText = this.getDiscursiveAnswerKey(q);
+        const showKey = rec.stage === 'writing' ? false : (rec.stage === 'evaluated' || rec.completed);
+
+        return `
+          <div class="space-y-4">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <span class="px-3 py-1 rounded-xl bg-amber-100 dark:bg-amber-950/60 text-amber-900 dark:text-amber-200 text-xs font-black">
+                ✍️ Questão Discursiva — Responder no Caderno
+              </span>
+              ${rec.completed ? '<span class="px-2.5 py-1 rounded-xl bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 text-[11px] font-black">✓ Revisada / Concluída</span>' : ''}
+            </div>
+
+            ${rec.stage === 'choice' && !rec.completed ? `
+              <div class="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 space-y-3">
+                <p class="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+                  Você pode redigir sua resposta agora na tela, registrar que fará no caderno e avaliar depois, ou avançar para as próximas questões.
+                </p>
+                <div class="flex flex-wrap gap-2">
+                  <button type="button" onclick="Player.setDiscursiveStage('${q.id}', 'writing')" class="px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-black">✍️ Responder agora</button>
+                  <button type="button" onclick="Player.setDiscursiveStage('${q.id}', 'notebook_later')" class="px-4 py-2.5 rounded-xl bg-slate-200 dark:bg-slate-700 text-slate-800 dark:text-slate-100 text-xs font-extrabold">📓 Responder no caderno</button>
+                  <button type="button" onclick="Player.next()" class="px-4 py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 text-xs font-extrabold">Avançar →</button>
+                </div>
+              </div>
+            ` : ''}
+
+            ${rec.stage === 'writing' ? `
+              <div class="space-y-3">
+                <textarea id="disc-textarea-${q.id}" oninput="Player.saveDiscursiveDraftText('${q.id}', this.value)" rows="5" placeholder="Escreva sua resposta discursiva aqui..." class="w-full p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs sm:text-sm leading-relaxed">${escHtml(rec.draftText || '')}</textarea>
+                <div class="flex flex-wrap gap-2">
+                  <button type="button" onclick="Player.setDiscursiveStage('${q.id}', 'evaluated')" class="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black">🔍 Ver Padrão de Resposta &amp; Avaliar</button>
+                  <button type="button" onclick="Player.setDiscursiveStage('${q.id}', 'notebook_later')" class="px-3.5 py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-extrabold">📓 Deixar no caderno</button>
+                  <button type="button" onclick="Player.next()" class="px-3.5 py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-extrabold">Avançar →</button>
+                </div>
+              </div>
+            ` : ''}
+
+            ${rec.stage === 'notebook_later' && !rec.completed ? `
+              <div class="p-4 rounded-2xl bg-amber-50/70 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/70 space-y-3">
+                <p class="text-xs font-bold text-amber-900 dark:text-amber-200">
+                  📓 Registrada para o caderno. Quando quiser, você pode responder e avaliar com o Padrão de Resposta / Pontos-Chave.
+                </p>
+                <div class="flex flex-wrap gap-2">
+                  <button type="button" onclick="Player.setDiscursiveStage('${q.id}', 'writing')" class="px-3.5 py-2 rounded-xl bg-indigo-600 text-white text-xs font-black">✍️ Responder agora</button>
+                  <button type="button" onclick="Player.setDiscursiveStage('${q.id}', 'evaluated')" class="px-3.5 py-2 rounded-xl bg-emerald-600 text-white text-xs font-black">📋 Responder e avaliar depois</button>
+                  <button type="button" onclick="Player.next()" class="px-3.5 py-2 rounded-xl bg-white dark:bg-slate-900 text-xs font-extrabold">Avançar →</button>
+                </div>
+              </div>
+            ` : ''}
+
+            ${showKey ? `
+              <div class="p-4 rounded-2xl bg-emerald-50/80 dark:bg-emerald-950/30 border border-emerald-300 dark:border-emerald-800 space-y-3">
+                <p class="text-xs font-black text-emerald-800 dark:text-emerald-200">📌 Padrão de Resposta / Pontos-Chave</p>
+                ${rec.draftText ? `
+                  <div class="p-3 rounded-xl bg-white/90 dark:bg-slate-900/90 border border-slate-200 dark:border-slate-700 text-xs space-y-1">
+                    <span class="font-black text-slate-500 block">Sua resposta:</span>
+                    <p class="whitespace-pre-line leading-relaxed">${escHtml(rec.draftText)}</p>
+                  </div>
+                ` : ''}
+                <div class="p-3.5 rounded-xl bg-white/95 dark:bg-slate-900/95 border border-emerald-200 dark:border-emerald-800 text-xs leading-relaxed whitespace-pre-line">
+                  ${keyText ? escHtml(keyText) : 'Sem padrão de resposta cadastrado nesta questão.'}
+                </div>
+                ${q.dicaBanca ? `<p class="text-xs font-bold text-amber-800 dark:text-amber-300">💡 Bizu IBAM: ${escHtml(q.dicaBanca)}</p>` : ''}
+                <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
+                  <button type="button" onclick="Player.toggleDiscursiveCompleted('${q.id}')" class="px-4 py-2.5 rounded-xl text-xs font-black ${rec.completed ? 'bg-emerald-600 text-white' : 'bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900'}">
+                    ${rec.completed ? '✓ Revisada / Concluída' : 'Marcar como revisada / concluída'}
+                  </button>
+                  <button type="button" onclick="Player.next()" class="px-4 py-2.5 rounded-xl bg-indigo-600 text-white text-xs font-black">Avançar →</button>
+                </div>
+              </div>
+            ` : ''}
+          </div>
+        `;
+      },
+
       renderQuestion() {
         if (this.qIndex >= this.questions.length) {
           if (this.mode === 'full_exam') this.finishFullExam();
@@ -2294,6 +2429,7 @@ Retorne APENAS JSON: {"questions":[{"disciplineId":"${slot.defaultDiscId}","topi
 
         const isExam = this.mode === 'full_exam';
         const q = this.questions[this.qIndex];
+        const isDisc = !isExam && this.isDiscursiveQuestion(q);
         const total = this.questions.length;
         const pct = isExam ? Math.round((Object.keys(this.userAnswers).length / total) * 100) : Math.round((this.qIndex / total) * 100);
         const d = getDiscipline(q.disciplineId);
@@ -2325,7 +2461,7 @@ Retorne APENAS JSON: {"questions":[{"disciplineId":"${slot.defaultDiscId}","topi
           </div>
         ` : '';
 
-        const optionsHtml = `
+        const optionsHtml = isDisc ? '' : `
           <div class="space-y-2.5">
             ${(q.opcoes || []).map((opt, idx) => {
               const selectedExam = isExam && prevChoice === idx;
@@ -2359,10 +2495,11 @@ Retorne APENAS JSON: {"questions":[{"disciplineId":"${slot.defaultDiscId}","topi
                   <span class="px-2.5 py-1 rounded-xl bg-slate-100 dark:bg-slate-800 text-[11px] font-extrabold">${escHtml(d.short)} • ${escHtml(q.topicoRef || q.examBlock || 'Tópico')}</span>
                   ${isExam && q.weight ? `<span class="px-2 py-0.5 rounded-lg bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 text-[10px] font-black">Peso ${q.weight}</span>` : ''}
                 </div>
-                <span class="text-[11px] font-extrabold text-indigo-600 dark:text-indigo-400">📝 Múltipla Escolha • IBAM</span>
+                <span class="text-[11px] font-extrabold ${isDisc ? 'text-amber-700 dark:text-amber-300' : 'text-indigo-600 dark:text-indigo-400'}">${isDisc ? '✍️ Discursiva • IBAM' : '📝 Múltipla Escolha • IBAM'}</span>
               </div>
               <p class="text-sm sm:text-base font-bold leading-relaxed">${escHtml(q.enunciado)}</p>
               ${optionsHtml}
+              ${isDisc ? this.renderDiscursiveCard(q) : ''}
               ${examNavFooter}
             </div>
             <div id="q-feedback"></div>
@@ -2381,6 +2518,7 @@ Retorne APENAS JSON: {"questions":[{"disciplineId":"${slot.defaultDiscId}","topi
         if (this.answered) return;
         this.answered = true;
         const q = this.questions[this.qIndex];
+        this.objectiveTotal++;
         const correctIdx = Number(q.respostaCorreta);
         const correct = Number(choiceIdx) === correctIdx;
         recordDisciplinePerformance(q.disciplineId, correct);
@@ -2564,12 +2702,17 @@ Retorne APENAS JSON: {"questions":[{"disciplineId":"${slot.defaultDiscId}","topi
         }
       },
       renderSummary() {
-        const total = this.questions.length;
-        const pct = total ? Math.round((this.hits / total) * 100) : 0;
+        const objTotal = this.objectiveTotal > 0
+          ? this.objectiveTotal
+          : this.questions.filter((q) => !this.isDiscursiveQuestion(q)).length;
+        const pct = objTotal ? Math.round((this.hits / objTotal) * 100) : 100;
+        const discReviewed = this.questions.filter((q) => this.isDiscursiveQuestion(q) && this.discursiveState[q.id]?.completed).length;
+        const discTotal = this.questions.filter((q) => this.isDiscursiveQuestion(q)).length;
+
         let masteredNow = false;
         if (this.mode === 'trail_quiz' && this.trail?.id) {
           const prev = state.progress[this.trail.id] || { mastered: false, bestScore: 0, readSections: {} };
-          masteredNow = pct === 100;
+          masteredNow = objTotal > 0 ? pct === 100 : (discTotal > 0 ? discReviewed === discTotal : true);
           state.progress[this.trail.id] = { ...prev, mastered: prev.mastered || masteredNow, bestScore: Math.max(prev.bestScore || 0, pct), updatedAt: todayISO(0) };
           if (masteredNow) { this.addXP(50); SRSEngine.enqueueTrail(this.trail); }
           persistState(true);
@@ -2577,11 +2720,12 @@ Retorne APENAS JSON: {"questions":[{"disciplineId":"${slot.defaultDiscId}","topi
         document.getElementById('player-body').innerHTML = `
           <div class="max-w-md mx-auto text-center bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 p-6 space-y-4 shadow-sm animate-fade-in">
             <div class="text-5xl">${pct === 100 ? '🏆' : pct >= 70 ? '💪' : '📚'}</div>
-            <h2 class="font-black text-2xl">${pct}% de Acerto</h2>
-            <p class="text-xs font-bold text-slate-500">${this.hits} de ${total} questões corretas</p>
+            <h2 class="font-black text-2xl">${objTotal > 0 ? `${pct}% de Acerto (Objetivas)` : 'Sessão Concluída'}</h2>
+            ${objTotal > 0 ? `<p class="text-xs font-bold text-slate-500">${this.hits} de ${objTotal} objetivas corretas</p>` : ''}
+            ${discTotal > 0 ? `<p class="text-xs font-bold text-amber-700 dark:text-amber-300">✍️ Discursivas revisadas/concluídas: ${discReviewed} de ${discTotal}</p>` : ''}
             ${this.mode === 'trail_quiz' ? (masteredNow
               ? '<div class="p-3 rounded-2xl bg-emerald-50 text-emerald-700 text-xs font-extrabold">✅ Trilha 100% Dominada! (+50 XP)</div>'
-              : '<div class="p-3 rounded-2xl bg-amber-50 text-amber-800 text-xs font-extrabold">🔒 Acerte 100% para concluir o quiz desta trilha.</div>') : ''}
+              : '<div class="p-3 rounded-2xl bg-amber-50 text-amber-800 text-xs font-extrabold">🔒 Acerte 100% das objetivas para concluir o quiz desta trilha.</div>') : ''}
             <div class="flex flex-col gap-2 pt-2">
               ${this.mode === 'trail_quiz' && !masteredNow ? `<button type="button" onclick="Player.openTrailQuiz('${this.trail.id}')" class="w-full py-3 rounded-2xl bg-indigo-600 text-white text-xs font-black">🔄 Tentar Novamente</button>` : ''}
               <button type="button" onclick="Player.close()" class="w-full py-3 rounded-2xl bg-slate-100 dark:bg-slate-800 text-xs font-extrabold">Voltar ao Painel</button>
@@ -2972,21 +3116,34 @@ Retorne APENAS JSON: {"questions":[{"disciplineId":"${slot.defaultDiscId}","topi
       },
 
       fillSampleTrailQuestionsJson() {
-        const sample = [
-          {
-            topicoRef: "Compreensão x Interpretação",
-            enunciado: "De acordo com as regras de leitura para provas da banca IBAM, assinale a alternativa CORRETA:",
-            opcoes: [
-              "A compreensão textual exige localizar o que está explicitamente declarado no texto ou reescrito por paráfrase.",
-              "A interpretação textual autoriza o candidato a utilizar opiniões pessoais mesmo contrariando o texto.",
-              "A compreensão e a interpretação representam operações mentais idênticas para a banca IBAM.",
-              "Na banca IBAM, respostas corretas dispensam qualquer âncora objetiva no texto-base."
-            ],
-            respostaCorreta: 0,
-            fundamentacao: "Compreender é decodificar o que está explicitamente escrito na superfície do texto ou por meio de sinônimos (paráfrase).",
-            dicaBanca: "Comandos como 'Segundo o texto' pedem compreensão; 'Infere-se' pede interpretação."
-          }
-        ];
+        const sample = {
+          questoesObjetivas: [
+            {
+              topicoRef: "Compreensão x Interpretação",
+              enunciado: "De acordo com as regras de leitura para provas da banca IBAM, assinale a alternativa CORRETA:",
+              opcoes: [
+                "A compreensão textual exige localizar o que está explicitamente declarado no texto ou reescrito por paráfrase.",
+                "A interpretação textual autoriza o candidato a utilizar opiniões pessoais mesmo contrariando o texto.",
+                "A compreensão e a interpretação representam operações mentais idênticas para a banca IBAM.",
+                "Na banca IBAM, respostas corretas dispensam qualquer âncora objetiva no texto-base."
+              ],
+              respostaCorreta: 0,
+              fundamentacao: "Compreender é decodificar o que está explicitamente escrito na superfície do texto ou por meio de sinônimos (paráfrase).",
+              dicaBanca: "Comandos como 'Segundo o texto' pedem compreensão; 'Infere-se' pede interpretação."
+            }
+          ],
+          questoesDiscursivas: [
+            {
+              topicoRef: "Compreensão x Interpretação",
+              enunciado: "Explique a diferença prática entre compreensão e interpretação textual na resolução de questões da banca IBAM.",
+              pontoChaveRevisao: [
+                "Compreensão: conteúdo explícito ou paráfrase fiel ao texto.",
+                "Interpretação: inferência lógica ancorada no texto, sem extrapolar para opiniões externas."
+              ],
+              dicaBanca: "Nunca invente dados não autorizados pelo texto-base."
+            }
+          ]
+        };
         const box = document.getElementById('tq-json-raw');
         if (box) box.value = JSON.stringify(sample, null, 2);
       },
@@ -2998,13 +3155,56 @@ Retorne APENAS JSON: {"questions":[{"disciplineId":"${slot.defaultDiscId}","topi
           const raw = (document.getElementById('tq-json-raw')?.value || '').trim();
           if (!raw) throw new Error('Cole o JSON de questões ou selecione um arquivo .json.');
           const parsed = JSON.parse(raw);
-          const list = Array.isArray(parsed) ? parsed : (Array.isArray(parsed.questions) ? parsed.questions : null);
-          if (!list || !list.length) throw new Error('O JSON precisa conter uma lista de questões (array ou campo "questions").');
+
+          const rawItems = [];
+          if (Array.isArray(parsed)) {
+            parsed.forEach((item) => rawItems.push(item));
+          } else if (parsed && typeof parsed === 'object') {
+            if (Array.isArray(parsed.questoesObjetivas)) {
+              parsed.questoesObjetivas.forEach((q) => rawItems.push({ ...q, tipo: q.tipo || 'objetiva' }));
+            }
+            if (Array.isArray(parsed.questoesDiscursivas)) {
+              parsed.questoesDiscursivas.forEach((q) => rawItems.push({ ...q, tipo: 'discursiva' }));
+            }
+            if (Array.isArray(parsed.questions)) {
+              parsed.questions.forEach((q) => rawItems.push(q));
+            }
+          }
+
+          if (!rawItems.length) {
+            throw new Error('JSON sem questões reconhecíveis.');
+          }
 
           const letterMap = { A: 0, B: 1, C: 2, D: 3, E: 4 };
-          const normalized = list.map((q, idx) => {
-            if (!q || !q.enunciado || !Array.isArray(q.opcoes) || q.opcoes.length < 2) {
-              throw new Error(`Questão #${idx + 1} inválida: informe "enunciado" e "opcoes" (lista).`);
+          const normalized = rawItems.map((q, idx) => {
+            if (!q || !q.enunciado) {
+              throw new Error(`Questão #${idx + 1} inválida: informe "enunciado".`);
+            }
+
+            const tipoRaw = String(q.tipo || '').trim().toLowerCase();
+            const isDisc = ['discursiva', 'discursive', 'caderno', 'aberta'].includes(tipoRaw) || (!Array.isArray(q.opcoes) && tipoRaw !== 'objetiva');
+
+            if (isDisc) {
+              const chave = Array.isArray(q.pontoChaveRevisao)
+                ? q.pontoChaveRevisao.map((p) => String(p).trim()).filter(Boolean).join('\n• ')
+                : String(q.pontoChaveRevisao || q.padraoResposta || q.fundamentacao || '').trim();
+              const formattedKey = Array.isArray(q.pontoChaveRevisao) && chave ? `• ${chave}` : chave;
+
+              return {
+                id: q.id || uid(`${t.id}_qd_${idx}`),
+                tipo: 'discursiva',
+                topicoRef: q.topicoRef || t.title,
+                enunciado: String(q.enunciado).trim(),
+                opcoes: [],
+                respostaCorreta: null,
+                pontoChaveRevisao: formattedKey,
+                fundamentacao: q.fundamentacao ? String(q.fundamentacao).trim() : formattedKey,
+                dicaBanca: q.dicaBanca ? String(q.dicaBanca).trim() : ''
+              };
+            }
+
+            if (!Array.isArray(q.opcoes) || q.opcoes.length < 2) {
+              throw new Error(`Questão objetiva #${idx + 1} inválida: informe "opcoes" com ao menos 2 alternativas.`);
             }
             let ans = q.respostaCorreta;
             if (typeof ans === 'string') {
@@ -3013,7 +3213,7 @@ Retorne APENAS JSON: {"questions":[{"disciplineId":"${slot.defaultDiscId}","topi
             }
             ans = Number(ans);
             if (Number.isNaN(ans) || ans < 0 || ans >= q.opcoes.length) {
-              throw new Error(`Questão #${idx + 1}: "respostaCorreta" inválida (use 0 a ${q.opcoes.length - 1} ou A-D).`);
+              throw new Error(`Questão objetiva #${idx + 1}: "respostaCorreta" inválida (use 0 a ${q.opcoes.length - 1} ou A-D).`);
             }
             return {
               id: q.id || uid(`${t.id}_q_${idx}`),
