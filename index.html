@@ -60,6 +60,15 @@
       padding: 12px 14px; margin: 12px 0;
     }
     .dark .ibam-callout-therm { background: rgba(120, 53, 15, 0.22); border-color: rgba(245, 158, 11, 0.35); }
+    .ibam-ascii-diagram {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+      font-size: 12px; line-height: 1.45; white-space: pre; overflow-x: auto;
+      background: #f8fafc; color: #0f172a; border: 1px solid #cbd5e1; border-radius: 16px;
+      padding: 14px 16px; margin: 14px 0;
+    }
+    .dark .ibam-ascii-diagram {
+      background: #020617; color: #e2e8f0; border-color: #334155;
+    }
     .ibam-q-opt-line {
       display: block; padding: 6px 10px; margin: 4px 0; border-radius: 10px;
       background: rgba(148, 163, 184, 0.08); font-weight: 600;
@@ -1326,6 +1335,35 @@ Retorne APENAS JSON: {"questions":[{"disciplineId":"${slot.defaultDiscId}","topi
         return `<div class="overflow-x-auto my-3 rounded-xl border border-slate-200 dark:border-slate-700"><table class="w-full text-xs border-collapse">${rowsHtml}</table></div>`;
       },
 
+      isAsciiDiagramLine(line) {
+        const raw = String(line || '');
+        const trimmed = raw.trim();
+        if (!trimmed) return false;
+        if (/^(?:\+[-+]{3,}\+|[-=]{6,})$/.test(trimmed)) return true;
+        if (/^\s*\|.*\|\s*$/.test(raw)) return true;
+        if (/^\s*(?:v|\^|\||\/|\\)\s*$/i.test(trimmed)) return true;
+        if (/^\s*(?:v|\^|\||\/|\\)(?:\s+(?:v|\^|\||\/|\\))+\s*$/i.test(trimmed)) return true;
+        if (/^ESQUEMA\s+VISUAL\b/i.test(trimmed)) return true;
+        if (/^\[\s*[A-ZÁÉÍÓÚÂÊÔÃÕÇ][^\]]{2,80}\s*\]\s+\[\s*[A-ZÁÉÍÓÚÂÊÔÃÕÇ]/.test(trimmed)) return true;
+        if (/\s{4,}(?:\*\s+|\[\s*[A-ZÁÉÍÓÚÂÊÔÃÕÇ]|\d+\.\s+[A-ZÁÉÍÓÚÂÊÔÃÕÇ])/.test(raw)) return true;
+        return false;
+      },
+
+      isAsciiContinuationLine(line) {
+        const raw = String(line || '');
+        const trimmed = raw.trim();
+        if (!trimmed) return false;
+        if (this.isAsciiDiagramLine(raw)) return true;
+        if (/^\s*\*\s+/.test(raw) && /\s{3,}/.test(raw)) return true;
+        if (/^\s{4,}/.test(raw) && !/^(?:\d+\.)+\s+/.test(trimmed) && !/^TRILHA\s+\d+\b/i.test(trimmed) && !/^M[ÓO]DULO\s+[IVX0-9]+\b/i.test(trimmed)) return true;
+        return false;
+      },
+
+      formatAsciiDiagramBlock(linesArr) {
+        const cleaned = linesArr.map((l) => String(l || '').replace(/\r/g, ''));
+        return `<pre class="ibam-ascii-diagram">${escHtml(cleaned.join('\n'))}</pre>`;
+      },
+
       formatExamExampleBlock(plainText) {
         const safe = escHtml(plainText);
 
@@ -1391,22 +1429,76 @@ Retorne APENAS JSON: {"questions":[{"disciplineId":"${slot.defaultDiscId}","topi
         const doc = new DOMParser().parseFromString(htmlString || '', 'text/html');
         const children = Array.from(doc.body.children);
         const items = [];
+        let asciiBuf = [];
+
+        const flushAscii = () => {
+          if (!asciiBuf.length) return;
+          const rawDiagram = asciiBuf.join('\n');
+          const compactText = rawDiagram.replace(/\s+/g, ' ').trim();
+          if (compactText) {
+            items.push({
+              kind: 'diagram',
+              tag: 'pre',
+              text: compactText,
+              html: this.formatAsciiDiagramBlock(asciiBuf)
+            });
+          }
+          asciiBuf = [];
+        };
 
         children.forEach((el) => {
           const tag = el.tagName.toLowerCase();
           if (tag === 'table') {
+            flushAscii();
             const plain = (el.textContent || '').replace(/\s+/g, ' ').trim();
             if (plain) items.push({ kind: 'table', text: plain, html: this.formatWordTable(el) });
-          } else if (tag === 'ul' || tag === 'ol') {
+            return;
+          }
+
+          if (tag === 'pre') {
+            flushAscii();
+            const rawPre = (el.textContent || '').replace(/\r/g, '').replace(/\n+$/, '');
+            const compactPre = rawPre.replace(/\s+/g, ' ').trim();
+            if (compactPre) {
+              items.push({
+                kind: 'diagram',
+                tag: 'pre',
+                text: compactPre,
+                html: `<pre class="ibam-ascii-diagram">${escHtml(rawPre)}</pre>`
+              });
+            }
+            return;
+          }
+
+          if (tag === 'ul' || tag === 'ol') {
+            flushAscii();
             Array.from(el.querySelectorAll('li')).forEach((li) => {
               const t = (li.textContent || '').replace(/\s+/g, ' ').trim();
               if (t) items.push({ kind: 'li', tag: 'li', text: t, html: this.decorateBlockHtml(t, 'li') });
             });
+            return;
+          }
+
+          const rawLine = (el.textContent || '').replace(/\u00a0/g, ' ').replace(/\r/g, '');
+          const trimmedLine = rawLine.trim();
+          if (!trimmedLine) return;
+
+          if (this.isAsciiDiagramLine(rawLine)) {
+            asciiBuf.push(rawLine);
+          } else if (asciiBuf.length > 0 && this.isAsciiContinuationLine(rawLine)) {
+            asciiBuf.push(rawLine);
           } else {
-            const t = (el.textContent || '').replace(/\s+/g, ' ').trim();
-            if (t) items.push({ kind: 'block', tag, text: t, html: this.decorateBlockHtml(t, 'p') });
+            flushAscii();
+            items.push({
+              kind: 'block',
+              tag,
+              text: trimmedLine,
+              html: this.decorateBlockHtml(trimmedLine, 'p')
+            });
           }
         });
+
+        flushAscii();
         return items;
       },
 
@@ -1416,10 +1508,46 @@ Retorne APENAS JSON: {"questions":[{"disciplineId":"${slot.defaultDiscId}","topi
       },
 
       parse(input, disciplineId, splitLargeTopics = false, isHtml = false) {
+        const rawLines = isHtml
+          ? []
+          : String(input || '').replace(/\r\n/g, '\n').replace(/\r/g, '\n').split('\n');
+
         const items = isHtml
           ? this.extractNodesFromHtml(input)
-          : String(input || '').replace(/\r\n/g, '\n').replace(/\r/g, '\n').split('\n').map((l) => l.trim()).filter(Boolean)
-              .map((text) => ({ kind: 'block', tag: 'p', text, html: this.decorateBlockHtml(text, 'p') }));
+          : (() => {
+              const out = [];
+              let asciiBuf = [];
+              const flushAscii = () => {
+                if (!asciiBuf.length) return;
+                const rawDiagram = asciiBuf.join('\n');
+                const compact = rawDiagram.replace(/\s+/g, ' ').trim();
+                if (compact) {
+                  out.push({
+                    kind: 'diagram',
+                    tag: 'pre',
+                    text: compact,
+                    html: this.formatAsciiDiagramBlock(asciiBuf)
+                  });
+                }
+                asciiBuf = [];
+              };
+
+              rawLines.forEach((raw) => {
+                const norm = String(raw || '').replace(/\u00a0/g, ' ');
+                const trimmed = norm.trim();
+                if (!trimmed) return;
+                if (this.isAsciiDiagramLine(norm)) {
+                  asciiBuf.push(norm);
+                } else if (asciiBuf.length > 0 && this.isAsciiContinuationLine(norm)) {
+                  asciiBuf.push(norm);
+                } else {
+                  flushAscii();
+                  out.push({ kind: 'block', tag: 'p', text: trimmed, html: this.decorateBlockHtml(trimmed, 'p') });
+                }
+              });
+              flushAscii();
+              return out;
+            })();
 
         const moduleRx = /^M[ÓO]DULO\s+[IVX0-9]+\b.*$/i;
         const trilhaBannerRx = /^TRILHA\s+\d+\s*[-–—:]\s*(.+)$/i;
@@ -1989,12 +2117,6 @@ Retorne APENAS JSON: {"questions":[{"disciplineId":"${slot.defaultDiscId}","topi
         if (badge) badge.textContent = `⏱️ ${this.formatTime(this.timerSec)}`;
       },
 
-      toggleMarks() {
-        state.settings.showMarks = !state.settings.showMarks;
-        persistState(true);
-        if (this.mode === 'read') this.renderRead();
-      },
-
       changeFontSize(delta) {
         state.settings.fontSize = Math.min(24, Math.max(13, (state.settings.fontSize || 16) + delta));
         persistState(true);
@@ -2011,7 +2133,6 @@ Retorne APENAS JSON: {"questions":[{"disciplineId":"${slot.defaultDiscId}","topi
         const t = this.trail;
         if (!t) return;
         const d = getDiscipline(t.disciplineId);
-        const hideMarksCls = state.settings.showMarks ? '' : 'hide-marks';
         const fontSize = state.settings.fontSize || 16;
         const qCount = (t.questions || []).length;
         const admin = isAdminUser();
@@ -2026,11 +2147,10 @@ Retorne APENAS JSON: {"questions":[{"disciplineId":"${slot.defaultDiscId}","topi
         `;
 
         document.getElementById('player-body').innerHTML = `
-          <div class="max-w-3xl mx-auto space-y-4 animate-fade-in ${hideMarksCls}">
+          <div class="max-w-3xl mx-auto space-y-4 animate-fade-in">
             <div class="sticky top-0 z-10 bg-white/95 dark:bg-slate-900/95 backdrop-blur border border-slate-200 dark:border-slate-800 rounded-2xl p-3 flex flex-wrap items-center justify-between gap-2 shadow-sm">
               <div class="flex flex-wrap items-center gap-1.5">
                 <button type="button" id="read-timer-btn" onclick="Player.toggleTimer()" class="px-3 py-1.5 rounded-xl bg-indigo-600 text-white text-xs font-black">${this.timerRunning ? '⏸️' : '▶️'} ${this.formatTime(this.timerSec)}</button>
-                <button type="button" onclick="Player.toggleMarks()" class="px-3 py-1.5 rounded-xl text-xs font-extrabold ${state.settings.showMarks ? 'bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300' : 'bg-slate-100 dark:bg-slate-800 text-slate-500'}">🖍️ Destaques</button>
                 <button type="button" onclick="Player.changeFontSize(-1)" class="px-2.5 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-black">A-</button>
                 <button type="button" onclick="Player.changeFontSize(1)" class="px-2.5 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-black">A+</button>
               </div>
@@ -2395,7 +2515,7 @@ Retorne APENAS JSON: {"questions":[{"disciplineId":"${slot.defaultDiscId}","topi
             <p class="text-xs font-bold text-slate-500">${this.hits} de ${total} questões corretas</p>
             ${this.mode === 'trail_quiz' ? (masteredNow
               ? '<div class="p-3 rounded-2xl bg-emerald-50 text-emerald-700 text-xs font-extrabold">✅ Trilha 100% Dominada! (+50 XP)</div>'
-              : '<div class="p-3 rounded-2xl bg-amber-50 text-amber-800 text-xs font-extrabold">🔒 Acerte 100% para destravar a próxima etapa.</div>') : ''}
+              : '<div class="p-3 rounded-2xl bg-amber-50 text-amber-800 text-xs font-extrabold">🔒 Acerte 100% para concluir o quiz desta trilha.</div>') : ''}
             <div class="flex flex-col gap-2 pt-2">
               ${this.mode === 'trail_quiz' && !masteredNow ? `<button type="button" onclick="Player.openTrailQuiz('${this.trail.id}')" class="w-full py-3 rounded-2xl bg-indigo-600 text-white text-xs font-black">🔄 Tentar Novamente</button>` : ''}
               <button type="button" onclick="Player.close()" class="w-full py-3 rounded-2xl bg-slate-100 dark:bg-slate-800 text-xs font-extrabold">Voltar ao Painel</button>
@@ -2704,12 +2824,11 @@ Retorne APENAS JSON: {"questions":[{"disciplineId":"${slot.defaultDiscId}","topi
               <div class="responsive-grid-2 grid grid-cols-1 lg:grid-cols-2 gap-3.5">
                 ${list.map((t, idx) => {
                   const prog = state.progress[t.id] || { mastered: false, bestScore: 0, readSections: {} };
-                  const unlocked = idx === 0 || !!state.progress[list[idx - 1].id]?.mastered;
                   const readCount = Object.values(prog.readSections || {}).filter(Boolean).length;
                   const secTotal = (t.sections || []).length;
                   const qLen = (t.questions || []).length;
                   return `
-                    <div class="bg-white dark:bg-slate-900 rounded-2xl border ${prog.mastered ? 'border-emerald-300 dark:border-emerald-800' : unlocked ? 'border-slate-200 dark:border-slate-800' : 'opacity-70 border-slate-200/60'} p-4 shadow-sm flex flex-col justify-between gap-3">
+                    <div class="bg-white dark:bg-slate-900 rounded-2xl border ${prog.mastered ? 'border-emerald-300 dark:border-emerald-800' : 'border-slate-200 dark:border-slate-800'} p-4 shadow-sm flex flex-col justify-between gap-3">
                       <div>
                         <div class="flex items-center justify-between gap-1.5 mb-1.5">
                           <span class="text-[10px] font-black uppercase text-indigo-600 dark:text-indigo-400">Etapa ${idx + 1} • ${escHtml(t.breadcrumb || '')}</span>
@@ -2719,16 +2838,10 @@ Retorne APENAS JSON: {"questions":[{"disciplineId":"${slot.defaultDiscId}","topi
                         <p class="text-xs text-slate-500 mt-0.5">${escHtml(t.subtitle)} • ${readCount}/${secTotal} lidas • ${qLen} questão(ões)</p>
                       </div>
                       <div class="flex flex-wrap items-center gap-1.5 pt-2 border-t border-slate-100 dark:border-slate-800">
-                        ${unlocked ? `
-                          <button type="button" onclick="Player.openTrailRead('${t.id}')" class="flex-1 min-w-[120px] py-2 rounded-xl bg-indigo-600 text-white text-xs font-extrabold">${prog.mastered ? '✅ Revisar' : '📖 Estudar'}</button>
-                          <button type="button" onclick="App.openImportTrailQuestionsModal('${t.id}')" class="px-2.5 py-2 rounded-xl bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 text-[11px] font-extrabold" title="Importar Questões (JSON) nesta trilha">📥 Questões (JSON)</button>
-                          ${admin ? `<button type="button" onclick="App.promptUpgradeAI('${t.id}', false)" class="px-2.5 py-2 rounded-xl bg-violet-100 text-violet-700 text-[11px] font-extrabold" title="Gerar questões com IA">✨ IA</button>` : ''}
-                          <button type="button" onclick="App.confirmDeleteTrail('${t.id}')" class="px-2.5 py-2 rounded-xl bg-rose-100 dark:bg-rose-950/50 text-rose-600 text-[11px] font-extrabold" title="Excluir trilha inteira">🗑️</button>
-                        ` : `
-                          <span class="flex-1 py-2 text-center rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-500 text-xs font-extrabold">🔒 Conclua a Etapa ${idx} com 100%</span>
-                          <button type="button" onclick="App.openImportTrailQuestionsModal('${t.id}')" class="px-2.5 py-2 rounded-xl bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 text-[11px] font-extrabold" title="Importar Questões (JSON)">📥 JSON</button>
-                          ${admin ? `<button type="button" onclick="App.confirmDeleteTrail('${t.id}')" class="px-2.5 py-2 rounded-xl bg-rose-100 dark:bg-rose-950/50 text-rose-600 text-[11px] font-extrabold" title="Excluir trilha">🗑️</button>` : ''}
-                        `}
+                        <button type="button" onclick="Player.openTrailRead('${t.id}')" class="flex-1 min-w-[120px] py-2 rounded-xl bg-indigo-600 text-white text-xs font-extrabold">${prog.mastered ? '✅ Revisar' : '📖 Estudar'}</button>
+                        <button type="button" onclick="App.openImportTrailQuestionsModal('${t.id}')" class="px-2.5 py-2 rounded-xl bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 text-[11px] font-extrabold" title="Importar Questões (JSON) nesta trilha">📥 Questões (JSON)</button>
+                        ${admin ? `<button type="button" onclick="App.promptUpgradeAI('${t.id}', false)" class="px-2.5 py-2 rounded-xl bg-violet-100 text-violet-700 text-[11px] font-extrabold" title="Gerar questões com IA">✨ IA</button>` : ''}
+                        <button type="button" onclick="App.confirmDeleteTrail('${t.id}')" class="px-2.5 py-2 rounded-xl bg-rose-100 dark:bg-rose-950/50 text-rose-600 text-[11px] font-extrabold" title="Excluir trilha inteira">🗑️</button>
                       </div>
                     </div>
                   `;
@@ -3088,7 +3201,7 @@ Retorne APENAS JSON: {"questions":[{"disciplineId":"${slot.defaultDiscId}","topi
               <div id="docx-dropzone" class="border-2 border-dashed border-indigo-300 dark:border-indigo-700 rounded-2xl p-6 text-center bg-indigo-50/40 dark:bg-indigo-950/20 cursor-pointer">
                 <input id="docx-input" name="docx-input" type="file" accept=".docx" multiple class="hidden" onchange="App.handleDocxFiles(this.files)" />
                 <p class="text-xs sm:text-sm font-black">📄 Clique ou arraste um ou mais arquivos .docx aqui</p>
-                <p class="text-[11px] text-slate-400 mt-1">Importa o conteúdo teórico integral. Depois você pode adicionar questões via JSON dentro de cada trilha.</p>
+                <p class="text-[11px] text-slate-400 mt-1">Importa o conteúdo teórico integral e preserva esquemas em texto com rolagem. Depois você pode adicionar questões via JSON dentro de cada trilha.</p>
               </div>
               <details class="rounded-2xl border border-slate-200 dark:border-slate-800 p-3">
                 <summary class="text-xs font-extrabold cursor-pointer">✍️ Ou colar texto manualmente</summary>
