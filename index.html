@@ -39,15 +39,22 @@
     .animate-fade-in { animation: fadeIn .18s ease-out; }
     @keyframes fadeIn { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: translateY(0); } }
 
-    /* Marcação cirúrgica IBAM (4 categorias teóricas) */
-    .theory-text mark, .theory-text .v-prazo { background: #fef08a; color: #713f12; padding: 1px 4px; border-radius: 4px; font-weight: 700; }
-    .theory-text .v-exc { background: #fecdd3; color: #881337; padding: 1px 4px; border-radius: 4px; font-weight: 700; }
-    .theory-text .v-comp { background: #bfdbfe; color: #1e3a8a; padding: 1px 4px; border-radius: 4px; font-weight: 700; }
-    .theory-text .v-conc { background: #e9d5ff; color: #581c87; padding: 1px 4px; border-radius: 4px; font-weight: 700; }
-    .dark .theory-text mark, .dark .theory-text .v-prazo { background: rgba(234, 179, 8, 0.28); color: #fde047; }
-    .dark .theory-text .v-exc { background: rgba(244, 63, 94, 0.28); color: #fda4af; }
-    .dark .theory-text .v-comp { background: rgba(59, 130, 246, 0.28); color: #93c5fd; }
-    .dark .theory-text .v-conc { background: rgba(168, 85, 247, 0.28); color: #d8b4fe; }
+    /* Marcação manual feita pelo estudante no leitor */
+    .theory-text mark.manual-mark {
+      padding: 1px 4px;
+      border-radius: 5px;
+      font-weight: 700;
+      color: inherit;
+    }
+    .theory-text mark.manual-mark.hl-yellow { background: #fef08a; color: #713f12; }
+    .theory-text mark.manual-mark.hl-rose   { background: #fecdd3; color: #881337; }
+    .theory-text mark.manual-mark.hl-blue   { background: #bfdbfe; color: #1e3a8a; }
+    .theory-text mark.manual-mark.hl-purple { background: #e9d5ff; color: #581c87; }
+
+    .dark .theory-text mark.manual-mark.hl-yellow { background: rgba(234, 179, 8, 0.34); color: #fef08a; }
+    .dark .theory-text mark.manual-mark.hl-rose   { background: rgba(244, 63, 94, 0.34); color: #fecdd3; }
+    .dark .theory-text mark.manual-mark.hl-blue   { background: rgba(59, 130, 246, 0.34); color: #bfdbfe; }
+    .dark .theory-text mark.manual-mark.hl-purple { background: rgba(168, 85, 247, 0.34); color: #e9d5ff; }
 
     /* Blocos especiais de apostila IBAM */
     .ibam-callout-example {
@@ -77,15 +84,6 @@
       display: block; padding: 10px 12px; margin-top: 8px; border-radius: 12px;
       background: rgba(16, 185, 129, 0.12); border: 1px solid rgba(16, 185, 129, 0.3);
     }
-
-    .hide-marks .theory-text mark,
-    .hide-marks .theory-text .v-exc,
-    .hide-marks .theory-text .v-prazo,
-    .hide-marks .theory-text .v-comp,
-    .hide-marks .theory-text .v-conc {
-      background: transparent !important; color: inherit !important; padding: 0 !important; font-weight: inherit !important;
-    }
-    .hide-marks .pegadinha-note, .hide-marks .ibam-legend { display: none !important; }
 
     /* Modos de visualização forçados (PC / Celular) */
     body.force-mobile #desktop-sidebar { display: none !important; }
@@ -998,49 +996,6 @@
     // 7. MOTOR TEÓRICO IBAM + GERADOR DE SIMULADOS + PARSER DE GABARITO AVULSO
     // =========================================================================
     const IBAMTheoryEngine = {
-      applyOfflineMarks(text) {
-        let html = escHtml(text);
-        html = html.replace(/\b(salvo|exceto|vedado|vedada|vedados|vedadas|proibido|proibida|somente|apenas|não ocorre|não se aplica|ressalvado|ressalvada|independentemente|nunca|jamais|obrigatório|obrigatória)\b/gi, '<span class="v-exc">$1</span>');
-        html = html.replace(/\b(\d+(?:[\.,]\d+)?\s*(?:dias?\s*úteis|dias?\s*corridos|dias?|horas?|meses|mês|anos?|%|por cento|fases?|estádios?|situações?|casos?)|\d+\/\d+|facultativo|facultativa)\b/gi, '<span class="v-prazo">$1</span>');
-        html = html.replace(/\b(Administração Pública|servidor(?:es)? públicos?|União|Estados|Municípios|Prefeito|Secretário|Agente de Combate às Endemias|Agente Administrativo|fêmea|macho|SUS|Ministério da Saúde|Poder Executivo|Poder Legislativo|Poder Judiciário)\b/gi, '<span class="v-comp">$1</span>');
-        html = html.replace(/\b(crase|regência|concordância|holometábolo|hematofagia|arboviroses|Dengue|Zika|Chikungunya|Febre Amarela|princípio da legalidade|impessoalidade|moralidade|publicidade|eficiência|ato administrativo|presunção de legitimidade|autoexecutoriedade|imperatividade)\b/gi, '<span class="v-conc">$1</span>');
-        return html;
-      },
-
-      highlightStructuredHtml(htmlFragment) {
-        if (!htmlFragment || !htmlFragment.includes('<')) return this.applyOfflineMarks(htmlFragment || '');
-        const container = document.createElement('div');
-        container.innerHTML = htmlFragment;
-
-        const skipTags = new Set(['CODE', 'PRE', 'SCRIPT', 'STYLE', 'SPAN']);
-        const walker = document.createTreeWalker(container, NodeFilter.SHOW_TEXT);
-        const textNodes = [];
-        let n;
-        while ((n = walker.nextNode())) {
-          if (!n.nodeValue || !n.nodeValue.trim()) continue;
-          let parent = n.parentElement;
-          let skip = false;
-          while (parent && parent !== container) {
-            if (skipTags.has(parent.tagName)) { skip = true; break; }
-            parent = parent.parentElement;
-          }
-          if (!skip) textNodes.push(n);
-        }
-
-        textNodes.forEach((node) => {
-          const marked = this.applyOfflineMarks(node.nodeValue);
-          if (marked !== escHtml(node.nodeValue)) {
-            const temp = document.createElement('span');
-            temp.innerHTML = marked;
-            const frag = document.createDocumentFragment();
-            while (temp.firstChild) frag.appendChild(temp.firstChild);
-            node.parentNode.replaceChild(frag, node);
-          }
-        });
-
-        return container.innerHTML;
-      },
-
       async callGemini(prompt) {
         const key = (localStorage.getItem(LS_KEYS.GEMINI_KEY) || '').trim();
         if (!key) throw new Error('Chave da API Gemini não configurada.');
@@ -1640,7 +1595,7 @@ Retorne APENAS JSON: {"questions":[{"disciplineId":"${slot.defaultDiscId}","topi
             return {
               subtitulo: s.subtitulo,
               rawText: rawJoined,
-              textoHtml: IBAMTheoryEngine.highlightStructuredHtml(htmlJoined),
+              textoHtml: htmlJoined,
               notaBanca: ''
             };
           });
@@ -1743,7 +1698,7 @@ Retorne APENAS JSON: {"questions":[{"disciplineId":"${slot.defaultDiscId}","topi
       }
     };
     // =========================================================================
-    // 11. PLAYER (LEITURA + LIDO / QUIZ / SRS / SIMULADO / BOLHAS + ATALHOS)
+    // 11. PLAYER (LEITURA + LIDO / MARCAÇÃO MANUAL / QUIZ / SRS / SIMULADO / BOLHAS)
     // =========================================================================
     const Player = {
       mode: 'read',
@@ -1758,6 +1713,8 @@ Retorne APENAS JSON: {"questions":[{"disciplineId":"${slot.defaultDiscId}","topi
       timerSec: 300,
       timerRunning: false,
       timerHandle: null,
+      highlightMode: false,
+      highlightColor: 'yellow',
 
       saveExamDraft() {
         if (!['full_exam', 'bubble_sheet'].includes(this.mode) || !this.examMeta) return;
@@ -1819,6 +1776,90 @@ Retorne APENAS JSON: {"questions":[{"disciplineId":"${slot.defaultDiscId}","topi
         if (!document.getElementById('player-overlay').classList.contains('hidden') && this.mode === 'read') {
           this.renderRead();
         }
+      },
+
+      toggleHighlightMode() {
+        this.highlightMode = !this.highlightMode;
+        if (this.mode === 'read') this.renderRead();
+        showToast(this.highlightMode ? 'Modo destaque ativo: selecione um trecho no texto!' : 'Modo destaque desativado.', 'info');
+      },
+
+      setHighlightColor(color) {
+        const valid = ['yellow', 'rose', 'blue', 'purple'];
+        this.highlightColor = valid.includes(color) ? color : 'yellow';
+        if (this.mode === 'read') this.renderRead();
+      },
+
+      applySelectionHighlight(secIdx) {
+        if (!this.trail || !Array.isArray(this.trail.sections)) return;
+        const sec = this.trail.sections[secIdx];
+        if (!sec) return;
+
+        const container = document.getElementById(`theory-sec-${secIdx}`);
+        const sel = window.getSelection();
+        if (!container || !sel || sel.isCollapsed || sel.rangeCount === 0) {
+          if (this.highlightMode) showToast('Selecione um trecho do texto para destacar.', 'warn');
+          return;
+        }
+
+        const range = sel.getRangeAt(0);
+        if (!container.contains(range.commonAncestorContainer)) return;
+
+        const clsMap = {
+          yellow: 'hl-yellow',
+          rose: 'hl-rose',
+          blue: 'hl-blue',
+          purple: 'hl-purple'
+        };
+        const colorCls = clsMap[this.highlightColor] || 'hl-yellow';
+
+        const existingMark = range.commonAncestorContainer.nodeType === Node.ELEMENT_NODE
+          ? range.commonAncestorContainer.closest('mark.manual-mark')
+          : range.commonAncestorContainer.parentElement?.closest('mark.manual-mark');
+
+        if (existingMark && container.contains(existingMark)) {
+          existingMark.classList.remove('hl-yellow', 'hl-rose', 'hl-blue', 'hl-purple');
+          existingMark.classList.add(colorCls);
+          sel.removeAllRanges();
+          sec.textoHtml = container.innerHTML;
+          persistState(true, isAdminUser());
+          showToast('Cor do destaque atualizada!', 'success');
+          return;
+        }
+
+        try {
+          const markEl = document.createElement('mark');
+          markEl.className = `manual-mark ${colorCls}`;
+          range.surroundContents(markEl);
+        } catch (err) {
+          const extracted = range.extractContents();
+          const markEl = document.createElement('mark');
+          markEl.className = `manual-mark ${colorCls}`;
+          markEl.appendChild(extracted);
+          range.insertNode(markEl);
+        }
+
+        sel.removeAllRanges();
+        sec.textoHtml = container.innerHTML;
+        persistState(true, isAdminUser());
+        showToast('Trecho destacado e salvo!', 'success');
+      },
+
+      clearSectionHighlights(secIdx) {
+        if (!this.trail || !Array.isArray(this.trail.sections)) return;
+        const sec = this.trail.sections[secIdx];
+        if (!sec) return;
+        const temp = document.createElement('div');
+        temp.innerHTML = sec.textoHtml || this.formatParagraphs(sec.rawText);
+        temp.querySelectorAll('mark.manual-mark').forEach((m) => {
+          const parent = m.parentNode;
+          while (m.firstChild) parent.insertBefore(m.firstChild, m);
+          parent.removeChild(m);
+        });
+        sec.textoHtml = temp.innerHTML;
+        persistState(true, isAdminUser());
+        showToast('Destaques manuais removidos desta unidade.', 'info');
+        if (this.mode === 'read') this.renderRead();
       },
 
       openTrailRead(trailId) {
@@ -2141,6 +2182,13 @@ Retorne APENAS JSON: {"questions":[{"disciplineId":"${slot.defaultDiscId}","topi
         const readDoneCount = secs.filter((_, idx) => !!readMap[idx]).length;
         const readPct = secs.length ? Math.round((readDoneCount / secs.length) * 100) : 0;
 
+        const colorOptions = [
+          { id: 'yellow', dot: 'bg-yellow-300', label: 'Amarelo' },
+          { id: 'rose',   dot: 'bg-rose-300',   label: 'Rosa' },
+          { id: 'blue',   dot: 'bg-blue-300',   label: 'Azul' },
+          { id: 'purple', dot: 'bg-purple-300', label: 'Roxo' }
+        ];
+
         document.getElementById('player-header-info').innerHTML = `
           <p class="text-[10px] font-black uppercase tracking-wider text-indigo-600 dark:text-indigo-400 truncate">${escHtml(d.short)} • ${escHtml(t.breadcrumb || '')}</p>
           <h2 class="font-black text-sm sm:text-base truncate">Fase 1: ${escHtml(t.title)}</h2>
@@ -2151,6 +2199,12 @@ Retorne APENAS JSON: {"questions":[{"disciplineId":"${slot.defaultDiscId}","topi
             <div class="sticky top-0 z-10 bg-white/95 dark:bg-slate-900/95 backdrop-blur border border-slate-200 dark:border-slate-800 rounded-2xl p-3 flex flex-wrap items-center justify-between gap-2 shadow-sm">
               <div class="flex flex-wrap items-center gap-1.5">
                 <button type="button" id="read-timer-btn" onclick="Player.toggleTimer()" class="px-3 py-1.5 rounded-xl bg-indigo-600 text-white text-xs font-black">${this.timerRunning ? '⏸️' : '▶️'} ${this.formatTime(this.timerSec)}</button>
+                <button type="button" onclick="Player.toggleHighlightMode()" class="px-3 py-1.5 rounded-xl text-xs font-extrabold transition ${this.highlightMode ? 'bg-amber-400 text-slate-950 ring-2 ring-amber-300' : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200'}">🖍️ Destacar</button>
+                <div class="flex items-center gap-1 px-2 py-1 rounded-xl bg-slate-100 dark:bg-slate-800">
+                  ${colorOptions.map((c) => `
+                    <button type="button" onclick="Player.setHighlightColor('${c.id}')" title="Cor: ${c.label}" class="w-4 h-4 rounded-full ${c.dot} border transition ${this.highlightColor === c.id ? 'border-slate-900 dark:border-white scale-125 ring-1 ring-slate-900' : 'border-transparent opacity-75'}"></button>
+                  `).join('')}
+                </div>
                 <button type="button" onclick="Player.changeFontSize(-1)" class="px-2.5 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-black">A-</button>
                 <button type="button" onclick="Player.changeFontSize(1)" class="px-2.5 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-black">A+</button>
               </div>
@@ -2161,6 +2215,13 @@ Retorne APENAS JSON: {"questions":[{"disciplineId":"${slot.defaultDiscId}","topi
                 <button type="button" onclick="App.confirmDeleteTrail('${t.id}')" class="px-2.5 py-1.5 rounded-xl bg-rose-100 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 text-xs font-extrabold" title="Excluir trilha inteira">🗑️ Trilha</button>
               </div>
             </div>
+
+            ${this.highlightMode ? `
+              <div class="px-3.5 py-2 rounded-2xl bg-amber-50 dark:bg-amber-950/35 border border-amber-300 dark:border-amber-800 text-xs font-bold text-amber-900 dark:text-amber-200 flex items-center justify-between gap-2">
+                <span>🖍️ <strong>Modo Destaque Ativo:</strong> Selecione qualquer trecho de texto com o mouse ou dedo para aplicar a marcação.</span>
+                <button type="button" onclick="Player.toggleHighlightMode()" class="text-[11px] font-black underline shrink-0">Concluir</button>
+              </div>
+            ` : ''}
 
             <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-3 space-y-1.5">
               <div class="flex justify-between text-[11px] font-extrabold">
@@ -2175,19 +2236,24 @@ Retorne APENAS JSON: {"questions":[{"disciplineId":"${slot.defaultDiscId}","topi
             <div class="space-y-4">
               ${secs.map((sec, idx) => {
                 const isDone = !!readMap[idx];
+                const rawHtml = sec.textoHtml && sec.textoHtml.includes('<')
+                  ? sec.textoHtml
+                  : this.formatParagraphs(escHtml(sec.rawText));
+                const hasManualMarks = /<mark\b[^>]*class="[^"]*manual-mark/i.test(rawHtml);
+
                 return `
                   <article class="bg-white dark:bg-slate-900 rounded-3xl border ${isDone ? 'border-emerald-300 dark:border-emerald-800/80' : t.isHighPriority ? 'border-orange-300 dark:border-orange-800/80' : 'border-slate-200 dark:border-slate-800'} p-5 shadow-sm space-y-3">
                     <div class="flex flex-wrap items-center justify-between gap-2">
                       <span class="px-3 py-1 rounded-xl bg-indigo-50 dark:bg-indigo-950/50 text-indigo-700 dark:text-indigo-300 text-xs font-black">${escHtml(sec.subtitulo || `Unidade ${idx + 1}`)}</span>
                       <div class="flex flex-wrap items-center gap-1.5">
+                        ${this.highlightMode ? `<button type="button" onclick="Player.applySelectionHighlight(${idx})" class="px-2.5 py-1 rounded-xl bg-amber-100 dark:bg-amber-950/60 text-amber-900 dark:text-amber-200 text-[11px] font-black">🖍️ Marcar seleção</button>` : ''}
+                        ${hasManualMarks ? `<button type="button" onclick="Player.clearSectionHighlights(${idx})" class="px-2.5 py-1 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 text-[11px] font-extrabold" title="Remover destaques desta unidade">Limpar marcações</button>` : ''}
                         <button type="button" onclick="Player.toggleSectionRead('${t.id}', ${idx})" class="px-2.5 py-1 rounded-xl text-[11px] font-extrabold transition ${isDone ? 'bg-emerald-600 text-white' : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-emerald-50'}">${isDone ? '✓ Lida' : 'Marcar lida'}</button>
                         ${secs.length > 1 ? `<button type="button" onclick="App.confirmDeleteSection('${t.id}', ${idx})" class="px-2.5 py-1 rounded-xl bg-rose-50 dark:bg-rose-950/40 hover:bg-rose-100 text-rose-600 dark:text-rose-300 text-[11px] font-extrabold" title="Excluir esta unidade">🗑️ Excluir unidade</button>` : ''}
                       </div>
                     </div>
-                    <div class="theory-text leading-relaxed text-slate-800 dark:text-slate-200" style="font-size:${fontSize}px">
-                      ${sec.textoHtml && sec.textoHtml.includes('<')
-                        ? sec.textoHtml
-                        : this.formatParagraphs(IBAMTheoryEngine.applyOfflineMarks(sec.rawText))}
+                    <div id="theory-sec-${idx}" onmouseup="if(Player.highlightMode) Player.applySelectionHighlight(${idx})" ontouchend="if(Player.highlightMode) setTimeout(()=>Player.applySelectionHighlight(${idx}), 40)" class="theory-text leading-relaxed text-slate-800 dark:text-slate-200" style="font-size:${fontSize}px">
+                      ${rawHtml}
                     </div>
                     ${sec.notaBanca ? `<div class="pegadinha-note p-3 rounded-2xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/60 text-xs font-semibold text-amber-900 dark:text-amber-200">${escHtml(sec.notaBanca)}</div>` : ''}
                   </article>
@@ -2805,7 +2871,7 @@ Retorne APENAS JSON: {"questions":[{"disciplineId":"${slot.defaultDiscId}","topi
               <div class="flex flex-wrap items-center gap-2">
                 ${list.length > 0 ? `<button type="button" onclick="App.exportDisciplineTrailsJson('${discId}')" class="px-3.5 py-2 rounded-xl bg-emerald-100 dark:bg-emerald-950/60 hover:bg-emerald-200 text-emerald-700 dark:text-emerald-300 text-xs font-extrabold">⬇️ Baixar JSON (${list.length})</button>` : ''}
                 ${list.length > 0 ? `<button type="button" onclick="App.confirmDeleteAllTrailsInDisc('${discId}')" class="px-3.5 py-2 rounded-xl bg-rose-100 dark:bg-rose-950/60 hover:bg-rose-200 text-rose-700 dark:text-rose-300 text-xs font-extrabold">🗑️ Excluir Todas (${list.length})</button>` : ''}
-                ${isCustom ? `<button type="button" onclick="App.confirmDeleteDiscipline('${discId}')" class="px-3 py-2 rounded-xl bg-rose-50 dark:bg-rose-950/40 text-rose-600 text-xs font-extrabold">🗑️ Excluir Matéria</button>` : ''}
+                ${isCustom ? `<button type="button" onclick="App.confirmDeleteDiscipline('${discId}')" class="px-3.5 py-2 rounded-xl bg-rose-50 dark:bg-rose-950/40 text-rose-600 text-xs font-extrabold">🗑️ Excluir Matéria</button>` : ''}
                 <button type="button" onclick="App.importDestDisc='${discId}'; App.setTab('importar');" class="px-3.5 py-2 rounded-xl bg-indigo-600 text-white text-xs font-extrabold">📥 Importar Apostila nesta Matéria</button>
               </div>
             </div>
@@ -3201,7 +3267,7 @@ Retorne APENAS JSON: {"questions":[{"disciplineId":"${slot.defaultDiscId}","topi
               <div id="docx-dropzone" class="border-2 border-dashed border-indigo-300 dark:border-indigo-700 rounded-2xl p-6 text-center bg-indigo-50/40 dark:bg-indigo-950/20 cursor-pointer">
                 <input id="docx-input" name="docx-input" type="file" accept=".docx" multiple class="hidden" onchange="App.handleDocxFiles(this.files)" />
                 <p class="text-xs sm:text-sm font-black">📄 Clique ou arraste um ou mais arquivos .docx aqui</p>
-                <p class="text-[11px] text-slate-400 mt-1">Importa o conteúdo teórico integral e preserva esquemas em texto com rolagem. Depois você pode adicionar questões via JSON dentro de cada trilha.</p>
+                <p class="text-[11px] text-slate-400 mt-1">Importa o conteúdo teórico limpo e preserva esquemas em texto com rolagem. Depois você pode adicionar questões via JSON dentro de cada trilha.</p>
               </div>
               <details class="rounded-2xl border border-slate-200 dark:border-slate-800 p-3">
                 <summary class="text-xs font-extrabold cursor-pointer">✍️ Ou colar texto manualmente</summary>
