@@ -287,7 +287,7 @@
     };
 
     const ADMIN_EMAILS = [
-      "evevsts04@outlook.com"
+      "everaldo.vsantos@gmail.com"
     ];
 
     function isAdminUser() {
@@ -936,12 +936,16 @@
               });
             }
             if (Array.isArray(pubMeta.customExams)) {
-              pubMeta.customExams.forEach((pe) => {
-                const flagged = { ...pe, isOfficialPublic: true };
-                const idx = state.customExams.findIndex((x) => x.id === flagged.id);
-                if (idx >= 0) state.customExams[idx] = flagged;
-                else { state.customExams.push(flagged); mergedCount++; }
-              });
+              if (isAdminUser() && !state.hasUnpublishedChanges) {
+                state.customExams = pubMeta.customExams.map((pe) => ({ ...pe, isOfficialPublic: true }));
+              } else {
+                pubMeta.customExams.forEach((pe) => {
+                  const flagged = { ...pe, isOfficialPublic: true };
+                  const idx = state.customExams.findIndex((x) => x.id === flagged.id);
+                  if (idx >= 0) state.customExams[idx] = flagged;
+                  else { state.customExams.push(flagged); mergedCount++; }
+                });
+              }
             }
           }
           if (!trailsSnap.empty) {
@@ -1166,7 +1170,6 @@
         };
       }
     };
-
     // =========================================================================
     // 8. EXPORTAÇÃO DE SIMULADOS (JSON + CADERNO DE PROVA PDF COM BOLHAS A-D)
     // =========================================================================
@@ -2223,7 +2226,6 @@
         const d = getDiscipline(t.disciplineId);
         const fontSize = state.settings.fontSize || 16;
         const qCount = (t.questions || []).length;
-        const admin = isAdminUser();
         const readMap = state.progress[t.id]?.readSections || {};
         const secs = t.sections || [];
         const readDoneCount = secs.filter((_, idx) => !!readMap[idx]).length;
@@ -3138,7 +3140,6 @@
         const cd = getExamCountdown();
         const intensive = isIntensiveMode();
 
-        // Série temporal das últimas 8 tentativas de simulado / evolução
         const chartSeries = exams.slice(0, 8).reverse().map((e, idx) => ({
           label: `#${idx + 1}`,
           date: e.date || '',
@@ -3167,7 +3168,6 @@
           `;
         })() : `<p class="text-xs text-slate-400 py-6 text-center">Conclua ao menos 2 simulados/cartões para visualizar a curva de evolução semanal/por prova.</p>`;
 
-        // Matriz 80/20 + Pontos fracos
         const discMetrics = discs.map((d) => {
           const st = state.discStats?.[d.id] || { answered: 0, correct: 0 };
           const dTrails = state.trails.filter((t) => t.disciplineId === d.id);
@@ -3177,7 +3177,6 @@
           return { d, st, dTrails, dDone, acc, isWeak };
         }).sort((a, b) => (b.isWeak ? 1 : 0) - (a.isWeak ? 1 : 0) || a.acc - b.acc);
 
-        // Radar de Revisão (3 a 5 trilhas com menor desempenho ou sem revisão recente)
         const radarItems = roleTrails
           .map((t) => {
             const prog = state.progress?.[t.id] || {};
@@ -3202,7 +3201,6 @@
               </button>
             </div>
 
-            <!-- KPIs -->
             <div class="grid grid-cols-2 lg:grid-cols-5 gap-3">
               <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4">
                 <p class="text-[10px] font-black uppercase text-slate-400">Contagem 21/02/2027</p>
@@ -3232,14 +3230,12 @@
             </div>
 
             <div class="responsive-grid-2 grid grid-cols-1 lg:grid-cols-2 gap-4">
-              <!-- Evolução Temporal -->
               <div class="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 p-5 space-y-2">
                 <h3 class="font-black text-sm">📉 Evolução nas Provas &amp; Simulados (0–100)</h3>
                 <p class="text-[11px] text-slate-500">Linha tracejada indica nota de corte referência (50 pts).</p>
                 ${svgChartHtml}
               </div>
 
-              <!-- Radar de Revisão -->
               <div class="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 p-5 space-y-3">
                 <h3 class="font-black text-sm">🧭 Radar de Revisão (Prioridade 80/20)</h3>
                 <p class="text-[11px] text-slate-500">Trilhas/assuntos com maior necessidade de revisão antes de 21/02/2027.</p>
@@ -3260,7 +3256,6 @@
               </div>
             </div>
 
-            <!-- Desempenho por Disciplina e Matriz 80/20 -->
             <div class="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 p-5 space-y-3">
               <h3 class="font-black text-sm">🎯 Desempenho por Disciplina &amp; Matriz 80/20 (Pontos Fracos em Destaque)</h3>
               <div class="space-y-2.5">
@@ -3349,7 +3344,6 @@
         `;
       },
 
-      // --- IMPORTAÇÃO DE QUESTÕES JSON (UNITÁRIA + LOTE MÚLTIPLO / TRILHAS 1–63) ---
       openImportTrailQuestionsModal(trailId) {
         const t = state.trails.find((x) => x.id === trailId);
         if (!t) return;
@@ -3877,7 +3871,6 @@
               </div>
             ` : ''}
 
-            <!-- Importação em Lote de Questões JSON (Múltiplos .json ou Lote de Trilhas 1–63) -->
             <div class="bg-white dark:bg-slate-900 rounded-3xl border border-emerald-200 dark:border-emerald-800/70 p-5 space-y-3 shadow-sm">
               <div class="flex flex-wrap items-center justify-between gap-2">
                 <div>
@@ -4026,7 +4019,6 @@
         this.setTab('trilhas');
       },
 
-      // --- EXCLUSÕES GRANULARES ---
       confirmDeleteTrail(trailId) {
         const t = state.trails.find((x) => x.id === trailId);
         if (!t) return;
@@ -4185,7 +4177,6 @@
         showToast(`${list.length} trilha(s) de "${d.short}" exportadas em JSON!`, 'success');
       },
 
-      // --- GERENCIADOR ADMIN (SEM GERAÇÃO DE SIMULADO POR IA) ---
       viewGerenciador() {
         if (!isAdminUser()) return '';
         const customExams = state.customExams || [];
@@ -4314,7 +4305,7 @@
         `);
       },
 
-      deleteCustomExam(examId) {
+      async deleteCustomExam(examId) {
         const ex = (state.customExams || []).find((e) => e.id === examId);
         if (!ex) return;
         if (!isAdminUser() && !ex.isQuickKeyOnly) {
@@ -4322,9 +4313,13 @@
           return;
         }
         state.customExams = state.customExams.filter((e) => e.id !== examId);
-        persistState(true, isAdminUser());
-        showToast('Simulado excluído.', 'info');
-        this.render();
+        persistState(true, false);
+        if (isAdminUser() && !ex.isQuickKeyOnly && CloudSync.isSignedIn()) {
+          await CloudSync.publishGlobalCatalog();
+        } else {
+          showToast('Simulado excluído.', 'info');
+          this.render();
+        }
       },
 
       openNewDisciplineModal() {
