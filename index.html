@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>TrilhaPG — Estudei IBAM (Praia Grande)</title>
+  <title>TrilhaPG — Estudei IBAM (Praia Grande • 21/02/2027)</title>
   <link rel="manifest" href="./manifest.json" />
   <meta name="theme-color" content="#1e3a8a" />
   <meta name="mobile-web-app-capable" content="yes" />
@@ -111,7 +111,7 @@
           <div class="w-11 h-11 rounded-2xl bg-indigo-600 text-white flex items-center justify-center font-black text-xl shadow-md">🎓</div>
           <div>
             <h1 class="font-black text-lg leading-tight">TrilhaPG</h1>
-            <p class="text-xs font-semibold text-slate-400">Estudei IBAM • Praia Grande • Acesso Restrito</p>
+            <p class="text-xs font-semibold text-slate-400">Estudei IBAM • Praia Grande • Prova 21/02/2027</p>
           </div>
         </div>
         <button type="button" onclick="App.toggleTheme()" class="w-9 h-9 rounded-xl bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-sm" title="Alternar tema">🌓</button>
@@ -124,7 +124,7 @@
 
       <div id="gate-form" class="hidden space-y-4">
         <p class="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
-          Entre com sua conta para carregar suas trilhas teóricas, edital verticalizado de Praia Grande, estatísticas por matéria e simulados IBAM.
+          Entre com sua conta para carregar suas trilhas teóricas (1 a 63), planejamento estratégico 80/20 para 21/02/2027, dashboard de evolução e simulados IBAM.
         </p>
 
         <button type="button" onclick="AuthUI.loginGoogle()" class="w-full py-3 rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-xs font-black flex items-center justify-center gap-2 transition">
@@ -165,7 +165,7 @@
           <div class="w-10 h-10 rounded-2xl bg-indigo-600 text-white flex items-center justify-center font-black text-lg shadow-md">🎓</div>
           <div>
             <h1 class="font-black text-base leading-tight">TrilhaPG</h1>
-            <p class="text-[11px] font-semibold text-slate-400">Estudei IBAM • Praia Grande</p>
+            <p class="text-[11px] font-semibold text-slate-400">IBAM • Praia Grande • 21/02/27</p>
           </div>
         </div>
 
@@ -176,7 +176,10 @@
 
         <nav class="space-y-1">
           <button type="button" onclick="App.setTab('trilhas')" data-tab="trilhas" class="nav-btn w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-xs font-extrabold transition">
-            <span>🗺️ Trilhas</span>
+            <span>🗺️ Trilhas &amp; 80/20</span>
+          </button>
+          <button type="button" onclick="App.setTab('evolucao')" data-tab="evolucao" class="nav-btn w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-xs font-extrabold transition">
+            <span>📈 Evolução</span>
           </button>
           <button type="button" onclick="App.setTab('revisoes')" data-tab="revisoes" class="nav-btn w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-xs font-extrabold transition">
             <span>🔄 Revisões &amp; Simulados</span>
@@ -186,7 +189,7 @@
             <span>📥 Importar Apostila</span>
           </button>
           <button type="button" onclick="App.setTab('gerenciador')" data-tab="gerenciador" class="js-admin-only hidden nav-btn w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-xs font-extrabold transition">
-            <span>🛠️ Gerenciador &amp; IA</span>
+            <span>🛠️ Gerenciador</span>
           </button>
           <button type="button" onclick="App.setTab('erros')" data-tab="erros" class="nav-btn w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-xs font-extrabold transition">
             <span>📕 Caderno de Erros</span>
@@ -241,6 +244,7 @@
     <!-- NAVEGAÇÃO INFERIOR MOBILE -->
     <nav id="mobile-nav" class="lg:hidden fixed bottom-0 inset-x-0 z-30 bg-white/95 dark:bg-slate-900/95 backdrop-blur border-t border-slate-200 dark:border-slate-800 px-1 py-1.5 flex items-center justify-around">
       <button type="button" onclick="App.setTab('trilhas')" data-tab="trilhas" class="nav-btn-mob flex flex-col items-center gap-0.5 px-1.5 py-1 rounded-xl text-[10px] font-extrabold"><span class="text-base">🗺️</span><span>Trilhas</span></button>
+      <button type="button" onclick="App.setTab('evolucao')" data-tab="evolucao" class="nav-btn-mob flex flex-col items-center gap-0.5 px-1.5 py-1 rounded-xl text-[10px] font-extrabold"><span class="text-base">📈</span><span>Evolução</span></button>
       <button type="button" onclick="App.setTab('revisoes')" data-tab="revisoes" class="nav-btn-mob relative flex flex-col items-center gap-0.5 px-1.5 py-1 rounded-xl text-[10px] font-extrabold"><span class="text-base">🔄</span><span>Simulados</span><span class="js-due-badge hidden absolute top-0 right-0 px-1.5 rounded-full bg-orange-500 text-white text-[9px]">0</span></button>
       <button type="button" onclick="App.setTab('importar')" data-tab="importar" class="nav-btn-mob flex flex-col items-center gap-0.5 px-1.5 py-1 rounded-xl text-[10px] font-extrabold"><span class="text-base">📥</span><span>Importar</span></button>
       <button type="button" onclick="App.setTab('gerenciador')" data-tab="gerenciador" class="js-admin-only hidden nav-btn-mob flex flex-col items-center gap-0.5 px-1.5 py-1 rounded-xl text-[10px] font-extrabold"><span class="text-base">🛠️</span><span>Gerenciar</span></button>
@@ -346,78 +350,78 @@
     };
 
     // =========================================================================
-    // 3. DISCIPLINAS, EDITAL VERTICALIZADO PRAIA GRANDE & MATRIZ IBAM (100 PTS)
+    // 3. CARGOS, DISCIPLINAS, MATRIZ 80/20 (PROVA 21/02/2027) & PESOS IBAM
     // =========================================================================
+    const EXAM_DATE_ISO = '2027-02-21';
+
     const ROLES = [
-      { id: 'all', label: '📋 Todas as Matérias' },
+      { id: 'all', label: '🔀 Ambos (Ag. Adm + ACE)' },
       { id: 'ag_adm', label: '🏢 Agente Administrativo (30q)' },
       { id: 'ace', label: '🦟 Agente de Combate às Endemias — ACE (40q)' }
     ];
 
+    function normalizeRoleCode(roleVal) {
+      const s = String(roleVal || '').trim().toUpperCase();
+      if (['AGENTE_ADMINISTRATIVO', 'AG_ADM', 'ADM', 'ADMIN'].includes(s)) return 'ag_adm';
+      if (['AGENTE_COMBATE_ENDEMIAS', 'AGENTE_DE_COMBATE_AS_ENDEMIAS', 'ACE', 'ENDEMIAS'].includes(s)) return 'ace';
+      if (['ALL', 'AMBOS'].includes(s)) return 'all';
+      return 'all';
+    }
+
     const DEFAULT_DISCIPLINES = [
-      { id: 'portugues', roles: ['ag_adm', 'ace'], short: 'Língua Portuguesa', name: 'Língua Portuguesa (Leitura, Compreensão, Interpretação, Semântica, Ortografia, Pontuação, Classes, Verbos, Concordância e Coesão)', icon: '📚' },
-      { id: 'matematica', roles: ['ag_adm', 'ace'], short: 'Matemática', name: 'Matemática e Raciocínio Lógico (Operações, Frações, Porcentagem, Regra de Três, Proporcionalidade, Equações e Geometria)', icon: '📐' },
-      { id: 'informatica', roles: ['ag_adm'], short: 'Informática', name: 'Noções de Informática (Windows, Word, Excel, Navegadores, E-mail e Segurança da Informação)', icon: '💻' },
-      { id: 'leg_municipal', roles: ['ag_adm', 'ace'], short: 'Legislação Municipal', name: 'Legislação Municipal de Praia Grande (Lei Complementar nº 973/2023, Estatuto dos Servidores e Lei Orgânica)', icon: '🏛️' },
-      { id: 'adm_publica', roles: ['ag_adm'], short: 'Administração Pública', name: 'Conhecimentos Específicos — Administração Pública, Redação Oficial, Arquivo, Protocolo e Atendimento ao Cidadão', icon: '🗂️' },
-      { id: 'const_adm', roles: ['ag_adm'], short: 'Direito Const. e Adm.', name: 'Conhecimentos Específicos — Princípios Constitucionais, Atos Administrativos, Poderes e Licitações', icon: '⚖️' },
-      { id: 'sus_saude', roles: ['ace'], short: 'Saúde Pública e SUS', name: 'Saúde Pública e SUS (Lei 8.080/90, Lei 8.142/90, Princípios e Diretrizes do SUS, Vigilância em Saúde)', icon: '🏥' },
-      { id: 'ace_especifico', roles: ['ace'], short: 'Específicos Endemias (ACE)', name: 'Conhecimentos Específicos — Vigilância e Controle de Endemias/Vetores, Lei 11.350/2006 e Segurança/EPI (NR-06)', icon: '🦟' }
+      { id: 'portugues', roles: ['ag_adm', 'ace'], bucket: 'base_40', short: 'Língua Portuguesa', name: 'Língua Portuguesa (Interpretação de textos/avisos/comunicados, pontuação, concordância, ortografia/acentuação, sentido de palavras)', icon: '📚' },
+      { id: 'matematica', roles: ['ag_adm', 'ace'], bucket: 'base_40', short: 'Matemática', name: 'Matemática (Operações fundamentais com naturais/inteiros/decimais/frações, porcentagem, regra de três simples, sistema monetário, unidades de medida, área/perímetro)', icon: '📐' },
+      { id: 'informatica', roles: ['ag_adm'], bucket: 'adm_30', short: 'Informática', name: 'Informática (Planilhas SOMA e MÉDIA, arquivos/pastas, PDF, segurança/senhas/backup/phishing, e-mail/navegador)', icon: '💻' },
+      { id: 'adm_publica', roles: ['ag_adm'], bucket: 'adm_30', short: 'Específicos Ag. Adm.', name: 'Conhecimentos Específicos — Agente Administrativo (CF art. 37 caput/LIMPE, LC Municipal nº 973/2023 arts. 5º a 9º, protocolo/arquivamento, redação oficial, atendimento, sigilo/LGPD e rotinas)', icon: '🗂️' },
+      { id: 'sus_saude', roles: ['ace'], bucket: 'ace_30', short: 'Saúde Pública e SUS', name: 'Saúde Pública e SUS (Lei nº 8.080/1990 arts. 2º a 7º, Lei nº 8.142/1990 arts. 1º e 2º, atenção primária, vigilância, territorialização, educação/participação comunitária)', icon: '🏥' },
+      { id: 'ace_especifico', roles: ['ace'], bucket: 'ace_30', short: 'Específicos ACE', name: 'Conhecimentos Específicos — ACE (Lei nº 11.350/2006 arts. 4º, 4º-A e 4º-B, Aedes aegypti e dengue/chikungunya/zika, controle mecânico/biológico/químico, EPIs, malária/leishmanioses/leptospirose, roedores, animais peçonhentos e registros/índices)', icon: '🦟' }
     ];
 
     const PRAIA_GRANDE_SYLLABUS = {
       ag_adm: [
-        { discId: 'portugues', topic: 'Leitura, compreensão e interpretação de textos, avisos, comunicados e instruções' },
-        { discId: 'portugues', topic: 'Assunto, finalidade, informações explícitas e implícitas; sentido no contexto; sinônimos e antônimos' },
-        { discId: 'portugues', topic: 'Ortografia oficial, acentuação, pontuação, classes de palavras, tempos verbais, concordância e clareza' },
-        { discId: 'matematica', topic: 'Números inteiros/fracionários/decimais, razão, proporção, regra de três, porcentagem e juros simples' },
-        { discId: 'informatica', topic: 'Sistema operacional, editores de texto e planilhas (Word/Excel), internet, e-mail e segurança' },
-        { discId: 'leg_municipal', topic: 'Legislação Municipal de Praia Grande (LC nº 973/2023 e normas locais)' },
-        { discId: 'adm_publica', topic: 'Rotinas administrativas, redação oficial, arquivo, protocolo e atendimento ao público' },
-        { discId: 'const_adm', topic: 'Direitos e garantias fundamentais, Administração Pública (art. 37 CF/88) e atos administrativos' }
+        { discId: 'portugues', topic: 'Interpretação de textos/avisos/comunicados, pontuação, concordância, ortografia/acentuação e sentido de palavras' },
+        { discId: 'matematica', topic: 'Operações fundamentais (naturais/inteiros/decimais/frações), porcentagem, regra de três simples, sistema monetário, unidades de medida e área/perímetro' },
+        { discId: 'informatica', topic: 'Planilhas SOMA e MÉDIA, arquivos/pastas, PDF, segurança/senhas/backup/phishing e e-mail/navegador' },
+        { discId: 'adm_publica', topic: 'CF art. 37 caput/LIMPE, LC Municipal nº 973/2023 arts. 5º a 9º, protocolo/arquivamento, redação oficial, atendimento, sigilo/LGPD e rotinas' }
       ],
       ace: [
-        { discId: 'portugues', topic: 'Leitura, compreensão e interpretação de textos, avisos, comunicados e instruções' },
-        { discId: 'portugues', topic: 'Assunto, finalidade, informações explícitas/implícitas, sentido contextual, ortografia, acentuação e concordância' },
-        { discId: 'matematica', topic: 'Operações fundamentais, frações, decimais, regra de três, porcentagem e unidades de medida' },
-        { discId: 'sus_saude', topic: 'Políticas de saúde pública, princípios e diretrizes do SUS (Leis 8.080/1990 e 8.142/1990)' },
-        { discId: 'ace_especifico', topic: 'Vigilância epidemiológica e entomológica; controle de vetores e arboviroses (Dengue, Zika, Chikungunya, Febre Amarela)' },
-        { discId: 'ace_especifico', topic: 'Atribuições do ACE (Lei nº 11.350/2006), visitas domiciliares e segurança/EPI no trabalho de campo (NR-06)' },
-        { discId: 'leg_municipal', topic: 'Legislação Municipal de Praia Grande aplicável ao cargo' }
+        { discId: 'portugues', topic: 'Interpretação de textos/avisos/comunicados, pontuação, concordância, ortografia/acentuação e sentido de palavras' },
+        { discId: 'matematica', topic: 'Operações fundamentais (naturais/inteiros/decimais/frações), porcentagem, regra de três simples, sistema monetário, unidades de medida e área/perímetro' },
+        { discId: 'sus_saude', topic: 'Lei nº 8.080/1990 arts. 2º a 7º, Lei nº 8.142/1990 arts. 1º e 2º, atenção primária, vigilância, territorialização e educação/participação comunitária' },
+        { discId: 'ace_especifico', topic: 'Lei nº 11.350/2006 arts. 4º, 4º-A e 4º-B, Aedes aegypti e dengue/chikungunya/zika, controle mecânico/biológico/químico, EPIs, malária/leishmanioses/leptospirose, roedores, animais peçonhentos e registros/índices' }
       ]
     };
 
     const IBAM_EXAM_BLUEPRINTS = {
       ag_adm: {
-        roleId: 'ag_adm', roleName: 'Agente Administrativo',
+        roleId: 'ag_adm', roleCode: 'AGENTE_ADMINISTRATIVO', roleName: 'Agente Administrativo',
         title: 'Simulado Completo IBAM — Agente Administrativo (30q • 100 pts)',
         totalQuestions: 30, maxPoints: 100, durationMin: 180,
         distribution: [
           { discIds: ['portugues'], defaultDiscId: 'portugues', count: 5, weight: 2, label: 'Língua Portuguesa (5q × peso 2 = 10 pts)' },
           { discIds: ['matematica'], defaultDiscId: 'matematica', count: 5, weight: 2, label: 'Matemática (5q × peso 2 = 10 pts)' },
           { discIds: ['informatica'], defaultDiscId: 'informatica', count: 5, weight: 4, label: 'Informática (5q × peso 4 = 20 pts)' },
-          { discIds: ['leg_municipal', 'adm_publica', 'const_adm'], defaultDiscId: 'adm_publica', count: 15, weight: 4, label: 'Conhecimentos Específicos (15q × peso 4 = 60 pts)' }
+          { discIds: ['adm_publica'], defaultDiscId: 'adm_publica', count: 15, weight: 4, label: 'Conhecimentos Específicos (15q × peso 4 = 60 pts)' }
         ]
       },
       ace: {
-        roleId: 'ace', roleName: 'Agente de Combate às Endemias (ACE)',
+        roleId: 'ace', roleCode: 'AGENTE_COMBATE_ENDEMIAS', roleName: 'Agente de Combate às Endemias (ACE)',
         title: 'Simulado Completo IBAM — Endemias / ACE (40q • 100 pts)',
         totalQuestions: 40, maxPoints: 100, durationMin: 210,
         distribution: [
           { discIds: ['portugues'], defaultDiscId: 'portugues', count: 10, weight: 2, label: 'Língua Portuguesa (10q × peso 2 = 20 pts)' },
           { discIds: ['matematica'], defaultDiscId: 'matematica', count: 5, weight: 2, label: 'Matemática (5q × peso 2 = 10 pts)' },
           { discIds: ['sus_saude'], defaultDiscId: 'sus_saude', count: 5, weight: 2, label: 'Saúde Pública e SUS (5q × peso 2 = 10 pts)' },
-          { discIds: ['ace_especifico', 'leg_municipal'], defaultDiscId: 'ace_especifico', count: 20, weight: 3, label: 'Conhecimentos Específicos (20q × peso 3 = 60 pts)' }
+          { discIds: ['ace_especifico'], defaultDiscId: 'ace_especifico', count: 20, weight: 3, label: 'Conhecimentos Específicos (20q × peso 3 = 60 pts)' }
         ]
       }
     };
 
     // =========================================================================
-    // 4. UTILITÁRIOS, ESTADO, SANITIZAÇÃO FIRESTORE & INDEXEDDB
+    // 4. UTILITÁRIOS, ESTADO (80/20 + MODO INTENSIVO), FIRESTORE & INDEXEDDB
     // =========================================================================
     const LS_KEYS = {
       FB_CFG: 'trilhapg_ibam_firebase_config',
-      GEMINI_KEY: 'trilhapg_ibam_gemini_key',
       THEME: 'trilhapg_ibam_theme',
       VIEWPORT: 'trilhapg_ibam_viewport'
     };
@@ -437,6 +441,16 @@
       d.setHours(12, 0, 0, 0);
       d.setDate(d.getDate() + (state?.settings?.simDayOffset || 0) + offsetDays);
       return d.toISOString().slice(0, 10);
+    }
+
+    function getExamCountdown() {
+      const now = new Date();
+      now.setHours(12, 0, 0, 0);
+      const exam = new Date(`${EXAM_DATE_ISO}T12:00:00`);
+      const diffMs = exam.getTime() - now.getTime();
+      const daysRemaining = Math.max(0, Math.ceil(diffMs / (1000 * 60 * 60 * 24)));
+      const weeksRemaining = Math.max(0, Math.ceil(daysRemaining / 7));
+      return { examDate: EXAM_DATE_ISO, daysRemaining, weeksRemaining, isTodayOrPast: diffMs <= 0 };
     }
 
     function sanitizeFirestoreData(val) {
@@ -472,6 +486,7 @@
         customExams: [],
         seedDeleted: true,
         selectedRole: 'all',
+        modoIntensivo: false,
         progress: {},
         srs: {},
         errors: [],
@@ -488,6 +503,14 @@
     let state = createEmptyState();
     let questionBankCache = [];
 
+    function isIntensiveMode() {
+      return !!state?.modoIntensivo;
+    }
+
+    function getDailyTargetQuestions() {
+      return isIntensiveMode() ? 35 : 15;
+    }
+
     function getAllDisciplines(roleFilter = 'all') {
       const all = [...DEFAULT_DISCIPLINES, ...(state.customDisciplines || [])];
       if (!roleFilter || roleFilter === 'all') return all;
@@ -495,14 +518,59 @@
     }
 
     function getDiscipline(id) {
-      return getAllDisciplines('all').find((d) => d.id === id) || { id, short: id, name: id, icon: '📘', roles: ['ag_adm', 'ace'] };
+      return getAllDisciplines('all').find((d) => d.id === id) || { id, short: id, name: id, icon: '📘', bucket: 'base_40', roles: ['ag_adm', 'ace'] };
     }
 
-    function isPriorityTrail(trail) { return !!(trail && trail.isHighPriority); }
+    function computeTrail8020Score(trail) {
+      if (!trail) return 0;
+      let score = trail.isHighPriority ? 40 : 0;
+      const d = getDiscipline(trail.disciplineId);
+      if (d.bucket === 'base_40') score += 35;
+      else if (d.bucket === 'adm_30' || d.bucket === 'ace_30') score += 30;
+
+      const hay = `${trail.title || ''} ${trail.subtitle || ''} ${(trail.sections || []).map((s) => `${s.subtitulo || ''} ${s.rawText || ''}`).join(' ')}`.toLowerCase();
+      const core8020Terms = [
+        'art. 37', 'limpe', '973/2023', '8.080', '8.142', '11.350',
+        'aedes', 'dengue', 'chikungunya', 'zika', 'epi', 'protocolo', 'arquiv',
+        'soma', 'média', 'media', 'porcentagem', 'regra de três', 'pontuação', 'concordância', 'interpretação'
+      ];
+      if (core8020Terms.some((term) => hay.includes(term))) score += 25;
+      if (isIntensiveMode()) {
+        if (/(art\.|lei\s*n[º°]?|8\.080|8\.142|11\.350|973|caput|vigilância|súmula|limpe)/i.test(hay)) score += 30;
+        if (!state.progress?.[trail.id]?.mastered) score += 20;
+      }
+      return score;
+    }
+
+    function getRecommendedTrails8020(roleFilter = state.selectedRole || 'all', limit = 5) {
+      const discs = getAllDisciplines(roleFilter);
+      const allowedDiscIds = new Set(discs.map((d) => d.id));
+      const candidates = (state.trails || [])
+        .filter((t) => allowedDiscIds.has(t.disciplineId))
+        .map((t) => ({
+          trail: t,
+          score: computeTrail8020Score(t),
+          mastered: !!state.progress?.[t.id]?.mastered,
+          srsDue: ((t.questions || []).filter((q) => state.srs?.[q.id] && state.srs[q.id].due <= todayISO(0))).length
+        }))
+        .sort((a, b) => {
+          if (a.mastered !== b.mastered) return a.mastered ? 1 : -1;
+          if (b.score !== a.score) return b.score - a.score;
+          return (a.trail.order || 0) - (b.trail.order || 0);
+        });
+      return candidates.slice(0, limit);
+    }
+
+    function isPriorityTrail(trail) {
+      if (!trail) return false;
+      if (trail.isHighPriority) return true;
+      return isIntensiveMode() && computeTrail8020Score(trail) >= 75;
+    }
+
     function isPriorityQuestion(q) {
       if (!q) return false;
       const t = (state.trails || []).find((x) => x.id === q.trailId);
-      return !!(t && t.isHighPriority);
+      return isPriorityTrail(t);
     }
 
     function rebuildQuestionBank() {
@@ -587,6 +655,7 @@
         state = {
           ...base,
           ...saved,
+          modoIntensivo: typeof saved.modoIntensivo === 'boolean' ? saved.modoIntensivo : false,
           stats: { ...base.stats, ...(saved.stats || {}) },
           settings: { ...base.settings, ...(saved.settings || {}) },
           discStats: saved.discStats || {},
@@ -709,6 +778,7 @@
               customExams: state.customExams || [],
               seedDeleted: true,
               selectedRole: state.selectedRole || 'all',
+              modoIntensivo: !!state.modoIntensivo,
               hasUnpublishedChanges: !!state.hasUnpublishedChanges,
               settings: state.settings || {},
               updatedAt: state.updatedAt || Date.now()
@@ -776,6 +846,7 @@
             state.trails = cloudTrails.sort((a, b) => (a.order || 0) - (b.order || 0));
             if (Array.isArray(meta.customDisciplines)) state.customDisciplines = meta.customDisciplines;
             if (Array.isArray(meta.customExams)) state.customExams = meta.customExams;
+            if (typeof meta.modoIntensivo === 'boolean') state.modoIntensivo = meta.modoIntensivo;
             if (typeof meta.hasUnpublishedChanges === 'boolean') state.hasUnpublishedChanges = meta.hasUnpublishedChanges;
             if (meta.selectedRole) state.selectedRole = meta.selectedRole;
             if (meta.settings) state.settings = { ...state.settings, ...meta.settings };
@@ -905,7 +976,7 @@
           await batch.commit();
         }
         await userRef.collection('ibam_dados').doc('meta').set(sanitizeFirestoreData({
-          customDisciplines: [], customExams: [], seedDeleted: true, selectedRole: 'all', hasUnpublishedChanges: false, settings: state.settings, updatedAt: Date.now()
+          customDisciplines: [], customExams: [], seedDeleted: true, selectedRole: 'all', modoIntensivo: false, hasUnpublishedChanges: false, settings: state.settings, updatedAt: Date.now()
         }));
         await userRef.collection('ibam_dados').doc('resultados').set(sanitizeFirestoreData({
           progress: {}, srs: {}, errors: [], discStats: {}, examHistory: [], activeExamDraft: null, stats: state.stats, updatedAt: Date.now()
@@ -993,99 +1064,9 @@
     };
 
     // =========================================================================
-    // 7. MOTOR TEÓRICO IBAM + GERADOR DE SIMULADOS + PARSER DE GABARITO AVULSO
+    // 7. MOTOR DE SIMULADOS (SEM IA) + DIAGNÓSTICO + GABARITO AVULSO
     // =========================================================================
     const IBAMTheoryEngine = {
-      async callGemini(prompt) {
-        const key = (localStorage.getItem(LS_KEYS.GEMINI_KEY) || '').trim();
-        if (!key) throw new Error('Chave da API Gemini não configurada.');
-        const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(key)}`;
-        const resp = await fetch(url, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            contents: [{ parts: [{ text: prompt }] }],
-            generationConfig: { responseMimeType: 'application/json', temperature: 0.35 }
-          })
-        });
-        if (!resp.ok) throw new Error(`Gemini HTTP ${resp.status}`);
-        const data = await resp.json();
-        const raw = data?.candidates?.[0]?.content?.parts?.[0]?.text || '';
-        return JSON.parse(raw.replace(/^```json\s*/i, '').replace(/```$/i, '').trim());
-      },
-
-      async upgradeTrailWithAI(trail, extraOnly = false) {
-        const theoryText = (trail.sections || [])
-          .map((s) => `UNIDADE: ${s.subtitulo}\n${s.rawText}`)
-          .join('\n\n')
-          .slice(0, 28000);
-
-        const existingList = (trail.questions || []).map((q) => q.enunciado).join(' | ');
-        const prompt = `Atue como um especialista em concursos públicos da banca IBAM (Instituto Brasileiro de Administração Municipal — Prefeitura de Praia Grande).
-Com base EXCLUSIVAMENTE no material teórico da trilha "${trail.title}" abaixo, crie até 5 questões inéditas de MÚLTIPLA ESCOLHA (4 alternativas: índices 0, 1, 2 e 3).
-Regras obrigatórias:
-1. Estilo IBAM: enunciados objetivos, claros e fiéis ao texto fornecido.
-2. NUNCA crie lacunas (Cloze) nem Certo/Errado — APENAS múltipla escolha ("tipo": "multiple_choice") com 4 alternativas (A, B, C, D).
-${extraOnly && existingList ? `3. Não repita estas questões já existentes: ${existingList.slice(0, 600)}` : ''}
-
-Retorne APENAS JSON válido no formato:
-{"questions":[{"tipo":"multiple_choice","topicoRef":"Nome da unidade","enunciado":"...","opcoes":["Alternativa A","Alternativa B","Alternativa C","Alternativa D"],"respostaCorreta":0,"fundamentacao":"Explicação baseada na apostila","dicaBanca":"Bizu rápido IBAM"}]}
-
-MATERIAL TEÓRICO DA TRILHA:
-${theoryText}`;
-
-        const res = await this.callGemini(prompt);
-        if (Array.isArray(res.questions) && res.questions.length) {
-          const formatted = res.questions
-            .filter((q) => Array.isArray(q.opcoes) && q.opcoes.length >= 2)
-            .slice(0, 5)
-            .map((q) => ({
-              ...q,
-              tipo: 'multiple_choice',
-              respostaCorreta: Number(q.respostaCorreta) || 0,
-              id: uid(`${trail.id}_q`)
-            }));
-          trail.questions = extraOnly ? [...(trail.questions || []), ...formatted] : formatted;
-          trail.origemIa = true;
-        }
-        return trail;
-      },
-
-      async generateFullExamWithAI(roleId, focusNotes = '', onStep = () => {}) {
-        const bp = IBAM_EXAM_BLUEPRINTS[roleId];
-        if (!bp) throw new Error('Cargo inválido.');
-        const allQuestions = [];
-        for (let bIdx = 0; bIdx < bp.distribution.length; bIdx++) {
-          const slot = bp.distribution[bIdx];
-          const batchSizes = [];
-          let rem = slot.count;
-          while (rem > 0) { const take = Math.min(10, rem); batchSizes.push(take); rem -= take; }
-
-          for (let sIdx = 0; sIdx < batchSizes.length; sIdx++) {
-            const qCount = batchSizes[sIdx];
-            onStep(`Gerando ${slot.label} (lote ${sIdx + 1}/${batchSizes.length})...`);
-            const prompt = `Atue como especialista da banca IBAM (concursos municipais de Praia Grande/SP). Crie EXATAMENTE ${qCount} questões inéditas de MÚLTIPLA ESCOLHA (4 alternativas: índices 0 a 3) para ${bp.roleName}, bloco "${slot.label}". ${focusNotes ? `Foco: ${focusNotes}` : ''}
-Retorne APENAS JSON: {"questions":[{"disciplineId":"${slot.defaultDiscId}","topicoRef":"Assunto","enunciado":"...","opcoes":["A","B","C","D"],"respostaCorreta":0,"fundamentacao":"...","dicaBanca":"..."}]}`;
-            const res = await this.callGemini(prompt);
-            (res.questions || []).filter((q) => Array.isArray(q.opcoes) && q.opcoes.length >= 2).slice(0, qCount).forEach((q, i) => {
-              allQuestions.push({
-                id: uid(`ai_ex_${bIdx}_${sIdx}_${i}`), tipo: 'multiple_choice',
-                disciplineId: slot.discIds.includes(q.disciplineId) ? q.disciplineId : slot.defaultDiscId,
-                weight: slot.weight, examBlock: slot.label, topicoRef: q.topicoRef || slot.label,
-                enunciado: q.enunciado, opcoes: q.opcoes.slice(0, 4), respostaCorreta: Number(q.respostaCorreta) || 0,
-                fundamentacao: q.fundamentacao || '', dicaBanca: q.dicaBanca || ''
-              });
-            });
-          }
-        }
-        const num = (state.customExams || []).length + 1;
-        return {
-          id: uid(`sim_ia_${roleId}`), roleId,
-          title: `Simulado IA IBAM #${String(num).padStart(2, '0')} — ${bp.roleName} (${allQuestions.length}q • 100 pts)`,
-          durationMin: bp.durationMin, maxPoints: bp.maxPoints, questions: allQuestions
-        };
-      },
-
       buildFullExamFromBank(roleId) {
         const bp = IBAM_EXAM_BLUEPRINTS[roleId];
         if (!bp) return null;
@@ -1108,7 +1089,15 @@ Retorne APENAS JSON: {"questions":[{"disciplineId":"${slot.defaultDiscId}","topi
             .sort(() => Math.random() - 0.5).slice(0, bp.totalQuestions - selected.length)
             .forEach((q) => { usedIds.add(q.id); selected.push({ ...q, weight: 2, examBlock: 'Banco Geral' }); });
         }
-        return { id: uid(`exam_${roleId}`), roleId, title: bp.title, durationMin: bp.durationMin, maxPoints: bp.maxPoints, questions: selected.slice(0, bp.totalQuestions) };
+        return {
+          id: uid(`exam_${roleId}`),
+          roleId,
+          roleCode: bp.roleCode,
+          title: bp.title,
+          durationMin: bp.durationMin,
+          maxPoints: bp.maxPoints,
+          questions: selected.slice(0, bp.totalQuestions)
+        };
       },
 
       parseExternalAnswerKey(rawText, optionsCount = 4, profile = 'simple', customTitle = '', durationMin = 0) {
@@ -1166,9 +1155,14 @@ Retorne APENAS JSON: {"questions":[{"disciplineId":"${slot.defaultDiscId}","topi
         });
 
         return {
-          id: uid('quick_key'), roleId: bp ? bp.roleId : 'all', isQuickKeyOnly: true, optionsCount,
+          id: uid('quick_key'),
+          roleId: bp ? bp.roleId : 'all',
+          roleCode: bp ? bp.roleCode : 'AMBOS',
+          isQuickKeyOnly: true,
+          optionsCount,
           title: customTitle.trim() || `Cartão-Resposta Avulso (${questions.length} questões • ${optionsCount} alt.)`,
-          durationMin: Number(durationMin) || 0, questions
+          durationMin: Number(durationMin) || 0,
+          questions
         };
       }
     };
@@ -1648,19 +1642,22 @@ Retorne APENAS JSON: {"questions":[{"disciplineId":"${slot.defaultDiscId}","topi
     };
 
     // =========================================================================
-    // 10. MOTOR SRS
+    // 10. MOTOR SRS (COM ACELERAÇÃO NO MODO INTENSIVO)
     // =========================================================================
     const SRSEngine = {
       getIntervals(isPriority) {
+        const intensive = isIntensiveMode();
+        if (intensive && isPriority) return { hard: 1, good: 1, easy: 3, max: 10 };
+        if (intensive) return { hard: 1, good: 2, easy: 4, max: 21 };
         return (isPriority && state.settings.prioritizeFocusTopics)
           ? { hard: 1, good: 2, easy: 4, max: 14 }
           : { hard: 1, good: 3, easy: 7, max: 60 };
       },
       enqueueTrail(trail) {
         if (!trail || !Array.isArray(trail.questions)) return;
-        const tomorrow = todayISO(1);
+        const dueStart = isIntensiveMode() ? todayISO(0) : todayISO(1);
         trail.questions.forEach((q) => {
-          if (!state.srs[q.id]) state.srs[q.id] = { due: tomorrow, interval: 1, ease: 2.5, reps: 0 };
+          if (!state.srs[q.id]) state.srs[q.id] = { due: dueStart, interval: isIntensiveMode() ? 0 : 1, ease: 2.5, reps: 0 };
         });
       },
       schedule(questionId, rating, trailId = '') {
@@ -1691,14 +1688,14 @@ Retorne APENAS JSON: {"questions":[{"disciplineId":"${slot.defaultDiscId}","topi
           if (onlyPriority && !isPriorityQuestion(q)) return false;
           return true;
         });
-        if (state.settings.prioritizeFocusTopics) {
+        if (state.settings.prioritizeFocusTopics || isIntensiveMode()) {
           due.sort((a, b) => ((isPriorityQuestion(b) ? 1 : 0) - (isPriorityQuestion(a) ? 1 : 0)) || (state.srs[a.id]?.due || '').localeCompare(state.srs[b.id]?.due || ''));
         }
         return due;
       }
     };
     // =========================================================================
-    // 11. PLAYER (LEITURA + LIDO / MARCAÇÃO MANUAL / QUIZ / SRS / SIMULADO / BOLHAS)
+    // 11. PLAYER (LEITURA + MARCAÇÃO MANUAL + QUIZ / DISCURSIVAS / SIMULADOS)
     // =========================================================================
     const Player = {
       mode: 'read',
@@ -1736,7 +1733,7 @@ Retorne APENAS JSON: {"questions":[{"disciplineId":"${slot.defaultDiscId}","topi
       ensureDiscursiveRecord(qId) {
         if (!this.discursiveState[qId]) {
           this.discursiveState[qId] = {
-            stage: 'choice', // 'choice' | 'writing' | 'notebook_later' | 'evaluated'
+            stage: 'choice',
             draftText: '',
             completed: false
           };
@@ -1749,12 +1746,7 @@ Retorne APENAS JSON: {"questions":[{"disciplineId":"${slot.defaultDiscId}","topi
         const ta = document.getElementById(`disc-textarea-${qId}`);
         if (ta) rec.draftText = ta.value;
         rec.stage = stage;
-        if (stage === 'evaluated') {
-          if (!state.progress[qId + '_disc']) {
-            // mantém registro local da sessão e marca concluída quando avaliado
-          }
-          rec.completed = true;
-        }
+        if (stage === 'evaluated') rec.completed = true;
         this.renderQuestion();
       },
 
@@ -1864,12 +1856,7 @@ Retorne APENAS JSON: {"questions":[{"disciplineId":"${slot.defaultDiscId}","topi
         const range = sel.getRangeAt(0);
         if (!container.contains(range.commonAncestorContainer)) return;
 
-        const clsMap = {
-          yellow: 'hl-yellow',
-          rose: 'hl-rose',
-          blue: 'hl-blue',
-          purple: 'hl-purple'
-        };
+        const clsMap = { yellow: 'hl-yellow', rose: 'hl-rose', blue: 'hl-blue', purple: 'hl-purple' };
         const colorCls = clsMap[this.highlightColor] || 'hl-yellow';
 
         const existingMark = range.commonAncestorContainer.nodeType === Node.ELEMENT_NODE
@@ -1936,7 +1923,7 @@ Retorne APENAS JSON: {"questions":[{"disciplineId":"${slot.defaultDiscId}","topi
         const t = state.trails.find((x) => x.id === trailId);
         if (!t) return;
         if (!t.questions || !t.questions.length) {
-          showToast('Nenhuma questão cadastrada nesta trilha. Use "📥 Questões (JSON)" ou "✨ IA IBAM".', 'warn');
+          showToast('Nenhuma questão cadastrada nesta trilha. Use "📥 Questões (JSON)" ou a importação em lote.', 'warn');
           return;
         }
         this.stopTimer();
@@ -1997,10 +1984,10 @@ Retorne APENAS JSON: {"questions":[{"disciplineId":"${slot.defaultDiscId}","topi
               <button type="button" onclick="Modal.close()" class="text-slate-400 font-bold">✕</button>
             </div>
             <p class="text-xs text-slate-500 leading-relaxed">
-              Cole o gabarito oficial de uma prova impressa ou PDF externo (ex.: <code>1-A, 2-B, 3-C, 4-D</code> ou <code>ABCD...</code>; use <code>X</code> para questão anulada) e preencha suas bolhas para calcular a nota na hora.
+              Cole o gabarito oficial de uma prova impressa ou PDF externo (ex.: <code>1-A, 2-B, 3-C, 4-D</code>, <code>1. B</code> ou <code>ABCD...</code>; use <code>X</code> ou <code>*</code> para questão anulada) e preencha suas bolhas para calcular a nota de 0 a 100 na hora.
             </p>
             <div class="space-y-2.5">
-              <input id="qk-title" name="qk-title" placeholder="Título da Prova (ex: Prova IBAM Praia Grande 2025)" class="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-bold" />
+              <input id="qk-title" name="qk-title" placeholder="Título da Prova (ex: Prova IBAM Praia Grande 2026)" class="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-bold" />
               <div class="grid grid-cols-3 gap-2">
                 <div>
                   <label for="qk-opts" class="text-[10px] font-extrabold text-slate-400 block mb-1">Alternativas</label>
@@ -2028,7 +2015,7 @@ Retorne APENAS JSON: {"questions":[{"disciplineId":"${slot.defaultDiscId}","topi
               </div>
               <div>
                 <label for="qk-raw" class="text-[11px] font-extrabold text-slate-500 block mb-1">Gabarito Oficial:</label>
-                <textarea id="qk-raw" name="qk-raw" rows="4" placeholder="Ex: 1-A, 2-C, 3-B, 4-D, 5-A, 6-D, 7-B, 8-C, 9-A, 10-D..." class="w-full p-3 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-mono uppercase"></textarea>
+                <textarea id="qk-raw" name="qk-raw" rows="4" placeholder="Ex: 1-A, 2. C, 3-B, 4-D, 5-X..." class="w-full p-3 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-mono uppercase"></textarea>
               </div>
               <label class="flex items-center gap-2 text-xs font-bold text-slate-600 dark:text-slate-300 cursor-pointer">
                 <input id="qk-save" name="qk-save" type="checkbox" checked class="accent-indigo-600" />
@@ -2270,7 +2257,6 @@ Retorne APENAS JSON: {"questions":[{"disciplineId":"${slot.defaultDiscId}","topi
               <div class="flex flex-wrap items-center gap-1.5">
                 <button type="button" onclick="App.toggleTrailPriority('${t.id}')" class="px-2.5 py-1.5 rounded-xl text-xs font-extrabold ${t.isHighPriority ? 'bg-orange-500 text-white' : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'}">⭐ Foco</button>
                 <button type="button" onclick="App.openImportTrailQuestionsModal('${t.id}')" class="px-3 py-1.5 rounded-xl bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 text-xs font-extrabold">📥 Questões (JSON)</button>
-                ${admin ? `<button type="button" onclick="App.promptUpgradeAI('${t.id}', false)" class="px-3 py-1.5 rounded-xl bg-violet-100 dark:bg-violet-950/60 text-violet-700 dark:text-violet-300 text-xs font-extrabold">✨ IA IBAM</button>` : ''}
                 <button type="button" onclick="App.confirmDeleteTrail('${t.id}')" class="px-2.5 py-1.5 rounded-xl bg-rose-100 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 text-xs font-extrabold" title="Excluir trilha inteira">🗑️ Trilha</button>
               </div>
             </div>
@@ -2327,10 +2313,7 @@ Retorne APENAS JSON: {"questions":[{"disciplineId":"${slot.defaultDiscId}","topi
             ` : `
               <div class="bg-white dark:bg-slate-900 rounded-2xl border border-dashed border-slate-300 dark:border-slate-700 p-4 flex flex-wrap items-center justify-between gap-3">
                 <p class="text-xs font-bold text-slate-500">Nenhuma questão vinculada a esta trilha ainda.</p>
-                <div class="flex gap-2">
-                  <button type="button" onclick="App.openImportTrailQuestionsModal('${t.id}')" class="px-4 py-2.5 rounded-xl bg-emerald-600 text-white text-xs font-black">📥 Importar Questões (JSON)</button>
-                  ${admin ? `<button type="button" onclick="App.promptUpgradeAI('${t.id}', false)" class="px-4 py-2.5 rounded-xl bg-violet-600 text-white text-xs font-black">✨ Gerar com IA</button>` : ''}
-                </div>
+                <button type="button" onclick="App.openImportTrailQuestionsModal('${t.id}')" class="px-4 py-2.5 rounded-xl bg-emerald-600 text-white text-xs font-black">📥 Importar Questões (JSON)</button>
               </div>
             `}
           </div>
@@ -2586,10 +2569,17 @@ Retorne APENAS JSON: {"questions":[{"disciplineId":"${slot.defaultDiscId}","topi
           }
 
           if (!isQuickExternal) recordDisciplinePerformance(q.disciplineId, isCorrect);
-          if (!byDisc[q.disciplineId]) byDisc[q.disciplineId] = { total: 0, hits: 0, pts: 0, maxPts: 0 };
-          byDisc[q.disciplineId].total++;
-          byDisc[q.disciplineId].maxPts += w;
-          if (isCorrect) { byDisc[q.disciplineId].hits++; byDisc[q.disciplineId].pts += w; }
+          if (!byDisc[q.disciplineId]) byDisc[q.disciplineId] = { total: 0, hits: 0, pts: 0, maxPts: 0, topics: {} };
+          const dEntry = byDisc[q.disciplineId];
+          dEntry.total++;
+          dEntry.maxPts += w;
+          if (isCorrect) { dEntry.hits++; dEntry.pts += w; }
+
+          const tKey = q.topicoRef || q.examBlock || getDiscipline(q.disciplineId).short;
+          if (!dEntry.topics[tKey]) dEntry.topics[tKey] = { hits: 0, total: 0, trailId: q.trailId || '' };
+          dEntry.topics[tKey].total++;
+          if (isCorrect) dEntry.topics[tKey].hits++;
+          if (q.trailId) dEntry.topics[tKey].trailId = q.trailId;
         });
 
         const normalizedScore = possiblePoints > 0 ? Number(((earnedPoints / possiblePoints) * 100).toFixed(1)) : 0;
@@ -2601,10 +2591,21 @@ Retorne APENAS JSON: {"questions":[{"disciplineId":"${slot.defaultDiscId}","topi
           id: uid('res'), date: todayISO(0), title: this.title,
           hits, total, pct: pctHits, score100: normalizedScore, earnedPoints, possiblePoints
         });
-        state.examHistory = state.examHistory.slice(0, 25);
+        state.examHistory = state.examHistory.slice(0, 30);
         persistState(true);
 
-        const showBlockBreakdown = Object.keys(byDisc).length > 1;
+        const weakAreas = Object.entries(byDisc)
+          .map(([discId, st]) => {
+            const dPct = st.maxPts > 0 ? Math.round((st.pts / st.maxPts) * 100) : (st.total ? Math.round((st.hits / st.total) * 100) : 0);
+            const linkedTrail = (state.trails || []).find((t) => t.disciplineId === discId);
+            const weakTopics = Object.entries(st.topics)
+              .filter(([, tSt]) => tSt.total > 0 && (tSt.hits / tSt.total) < 0.7)
+              .map(([tName, tSt]) => ({ name: tName, hits: tSt.hits, total: tSt.total, trailId: tSt.trailId || linkedTrail?.id || '' }));
+            return { discId, disc: getDiscipline(discId), dPct, st, linkedTrail, weakTopics };
+          })
+          .sort((a, b) => a.dPct - b.dPct);
+
+        const priorityWeak = weakAreas.filter((w) => w.dPct < 70);
 
         document.getElementById('player-body').innerHTML = `
           <div class="max-w-3xl mx-auto space-y-4 animate-fade-in">
@@ -2616,28 +2617,60 @@ Retorne APENAS JSON: {"questions":[{"disciplineId":"${slot.defaultDiscId}","topi
                 ${approved ? '✅ APROVADO na nota de corte IBAM (mínimo 50 pontos)!' : '⚠️ Abaixo da nota de corte IBAM (50 pontos).'}
               </p>
 
-              ${showBlockBreakdown ? `
-                <div class="text-left pt-3 border-t border-slate-100 dark:border-slate-800 space-y-2.5">
-                  <p class="text-xs font-black text-slate-500">Pontuação Ponderada por Matéria:</p>
-                  ${Object.entries(byDisc).map(([discId, st]) => {
-                    const dPct = st.maxPts > 0 ? Math.round((st.pts / st.maxPts) * 100) : 0;
-                    return `
-                      <div class="text-xs">
-                        <div class="flex justify-between font-bold mb-1">
-                          <span>${escHtml(getDiscipline(discId).short)}</span>
-                          <span>${st.hits}/${st.total} acertos • <strong>${st.pts}/${st.maxPts} pts</strong> (${dPct}%)</span>
-                        </div>
-                        <div class="h-1.5 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden"><div class="h-full ${dPct >= 50 ? 'bg-emerald-500' : 'bg-rose-500'}" style="width:${dPct}%"></div></div>
-                      </div>
-                    `;
-                  }).join('')}
-                </div>
-              ` : ''}
-
               <div class="flex flex-wrap gap-2 pt-3">
                 <button type="button" onclick="Player.openBubbleSheet(Player.examMeta, false)" class="flex-1 py-3 rounded-2xl bg-emerald-600 text-white text-xs font-black">🔘 Preencher Novamente</button>
                 ${!isQuickExternal ? `<button type="button" onclick="ExamExporter.printBooklet(Player.examMeta)" class="flex-1 py-3 rounded-2xl bg-slate-100 dark:bg-slate-800 text-xs font-extrabold">🖨️ PDF + Folha Bolhas</button>` : ''}
                 <button type="button" onclick="Player.close()" class="w-full sm:flex-1 py-3 rounded-2xl bg-indigo-600 text-white text-xs font-black">Concluir</button>
+              </div>
+            </div>
+
+            <!-- RELATÓRIO DE DIAGNÓSTICO E ONDE REVISAR -->
+            <div class="bg-white dark:bg-slate-900 rounded-3xl border border-indigo-200 dark:border-indigo-800/80 p-5 space-y-4 shadow-sm">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h3 class="font-black text-sm">🩺 Diagnóstico de Desempenho &amp; Plano de Revisão</h3>
+                  <p class="text-[11px] text-slate-500">Onde você precisa estudar/revisar mais com base nos pesos e acertos deste simulado.</p>
+                </div>
+                <span class="px-2.5 py-1 rounded-xl bg-rose-100 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 text-[11px] font-black">
+                  ${priorityWeak.length} ponto(s) crítico(s) (&lt;70%)
+                </span>
+              </div>
+
+              <div class="space-y-3">
+                ${weakAreas.map((item) => {
+                  const isCrit = item.dPct < 70;
+                  const targetTrail = item.linkedTrail;
+                  return `
+                    <div class="p-3.5 rounded-2xl border ${isCrit ? 'border-rose-200 dark:border-rose-900/70 bg-rose-50/40 dark:bg-rose-950/20' : 'border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-800/40'} space-y-2 text-xs">
+                      <div class="flex flex-wrap items-center justify-between gap-2">
+                        <div class="flex items-center gap-2">
+                          <span>${item.disc.icon}</span>
+                          <span class="font-black">${escHtml(item.disc.short)}</span>
+                          <span class="text-[11px] font-bold text-slate-500">(${item.st.hits}/${item.st.total} acertos • ${item.st.pts}/${item.st.maxPts} pts)</span>
+                        </div>
+                        <span class="px-2 py-0.5 rounded-lg font-black ${isCrit ? 'bg-rose-100 text-rose-700' : 'bg-emerald-100 text-emerald-700'}">${item.dPct}%</span>
+                      </div>
+                      <div class="h-1.5 bg-slate-200 dark:bg-slate-700 rounded-full overflow-hidden">
+                        <div class="h-full ${isCrit ? 'bg-rose-500' : 'bg-emerald-500'}" style="width:${item.dPct}%"></div>
+                      </div>
+                      ${item.weakTopics.length ? `
+                        <p class="text-[11px] font-bold text-rose-700 dark:text-rose-300">
+                          ⚠️ Assuntos a revisar: ${item.weakTopics.map((wt) => `${escHtml(wt.name)} (${wt.hits}/${wt.total})`).join(' • ')}
+                        </p>
+                      ` : ''}
+                      <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
+                        <span class="text-[11px] text-slate-500">
+                          ${targetTrail ? `Trilha vinculada: <strong>${escHtml(targetTrail.title)}</strong>` : 'Nenhuma trilha cadastrada ainda para esta disciplina.'}
+                        </span>
+                        ${targetTrail ? `
+                          <button type="button" onclick="Player.openTrailRead('${targetTrail.id}')" class="px-3 py-1.5 rounded-xl ${isCrit ? 'bg-rose-600 text-white' : 'bg-indigo-600 text-white'} text-[11px] font-black">
+                            📖 Estudar Trilha
+                          </button>
+                        ` : `<button type="button" onclick="Player.close(); App.importDestDisc='${item.discId}'; App.setTab('importar');" class="px-3 py-1.5 rounded-xl bg-slate-200 dark:bg-slate-700 text-[11px] font-black">📥 Importar Trilha</button>`}
+                      </div>
+                    </div>
+                  `;
+                }).join('')}
               </div>
             </div>
 
@@ -2770,21 +2803,21 @@ Retorne APENAS JSON: {"questions":[{"disciplineId":"${slot.defaultDiscId}","topi
     });
 
     // =========================================================================
-    // 12. CONTROLADOR PRINCIPAL (6 ABAS + IMPORTAR QUESTÕES JSON POR TRILHA)
+    // 12. CONTROLADOR PRINCIPAL (80/20, MODO INTENSIVO, LOTE JSON & EVOLUÇÃO)
     // =========================================================================
     const App = {
       tab: 'trilhas',
       selectedDiscId: null,
       revSubTab: 'simulados',
-      mgrSubTab: 'ai_exam',
+      mgrSubTab: 'json_trails',
       showVerticalSyllabus: false,
       bankFilterDisc: 'all',
       bankOnlyPriority: false,
       importDraft: null,
       importDestDisc: 'portugues',
       importSplitLarge: false,
-      aiExamRole: 'ag_adm',
-      aiExamBusy: false,
+      batchSummary: null,
+      examImportRoleCode: 'AGENTE_ADMINISTRATIVO',
 
       async init() {
         if (localStorage.getItem(LS_KEYS.THEME) === 'dark') document.documentElement.classList.add('dark');
@@ -2814,6 +2847,16 @@ Retorne APENAS JSON: {"questions":[{"disciplineId":"${slot.defaultDiscId}","topi
         const visibleDiscs = getAllDisciplines(roleId);
         if (visibleDiscs.length && !visibleDiscs.some((d) => d.id === this.importDestDisc)) this.importDestDisc = visibleDiscs[0].id;
         persistState(true);
+        this.render();
+      },
+
+      toggleIntensiveMode() {
+        state.modoIntensivo = !state.modoIntensivo;
+        persistState(true);
+        showToast(state.modoIntensivo
+          ? `🔥 Modo Intensivão ATIVADO! Meta diária: ${getDailyTargetQuestions()} questões + prioridade 80/20 e lei seca.`
+          : '📘 Modo Intensivão desativado (ritmo padrão preservado).',
+        state.modoIntensivo ? 'warn' : 'info');
         this.render();
       },
 
@@ -2860,11 +2903,81 @@ Retorne APENAS JSON: {"questions":[{"disciplineId":"${slot.defaultDiscId}","topi
         this.updateTopMetrics();
         const root = document.getElementById('view-root');
         if (this.tab === 'trilhas') root.innerHTML = this.viewTrilhas();
+        else if (this.tab === 'evolucao') root.innerHTML = this.viewEvolucao();
         else if (this.tab === 'revisoes') root.innerHTML = this.viewRevisoes();
         else if (this.tab === 'importar') { root.innerHTML = this.viewImportar(); this.bindDropzone(); }
         else if (this.tab === 'gerenciador') root.innerHTML = this.viewGerenciador();
         else if (this.tab === 'erros') root.innerHTML = this.viewErros();
         else root.innerHTML = this.viewAjustes();
+      },
+
+      renderStrategic8020Panel(roleId) {
+        const cd = getExamCountdown();
+        const intensive = isIntensiveMode();
+        const recs = getRecommendedTrails8020(roleId, 4);
+        const dailyGoal = getDailyTargetQuestions();
+        const doneToday = (state.stats?.todayDate === todayISO(0)) ? (state.stats?.todayCount || 0) : 0;
+
+        return `
+          <div class="bg-white dark:bg-slate-900 rounded-3xl border ${intensive ? 'border-amber-400 dark:border-amber-600' : 'border-slate-200 dark:border-slate-800'} p-5 space-y-4 shadow-sm">
+            <div class="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <div class="flex flex-wrap items-center gap-2">
+                  <span class="px-2.5 py-1 rounded-xl bg-indigo-100 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 text-[11px] font-black">
+                    📅 Prova IBAM: 21/02/2027 • ${cd.daysRemaining} dia(s) (${cd.weeksRemaining} sem.)
+                  </span>
+                  <span class="px-2.5 py-1 rounded-xl ${intensive ? 'bg-amber-400 text-slate-950' : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'} text-[11px] font-black">
+                    ${intensive ? '🔥 Modo Intensivão ATIVO' : '📘 Modo Intensivão: Desativado'}
+                  </span>
+                </div>
+                <h3 class="font-black text-base mt-1.5">🎯 Planejamento Estratégico 80/20 — Praia Grande</h3>
+                <p class="text-xs text-slate-500">
+                  Meta diária: <strong>${doneToday}/${dailyGoal}</strong> questões • Matriz: <strong>Base Comum 40%</strong> • <strong>Ag. Adm. 30%</strong> • <strong>ACE 30%</strong>
+                </p>
+              </div>
+              <button type="button" onclick="App.toggleIntensiveMode()" class="px-4 py-2.5 rounded-2xl text-xs font-black transition ${intensive ? 'bg-amber-500 hover:bg-amber-600 text-slate-950 shadow' : 'bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900'}">
+                ${intensive ? '🔥 Desativar Intensivão' : '🔥 Ativar Modo Intensivão'}
+              </button>
+            </div>
+
+            <div class="responsive-grid-3 grid grid-cols-1 md:grid-cols-3 gap-2.5 text-xs">
+              <div class="p-3 rounded-2xl bg-indigo-50/60 dark:bg-indigo-950/30 border border-indigo-200/70 dark:border-indigo-800/60">
+                <p class="font-black text-indigo-700 dark:text-indigo-300">Base Comum (40%)</p>
+                <p class="text-[11px] text-slate-600 dark:text-slate-300 mt-1">Português (interpretação/avisos, pontuação, concordância, ortografia, sentido) + Matemática (operações, %, regra de 3, medidas/área).</p>
+              </div>
+              <div class="p-3 rounded-2xl bg-sky-50/60 dark:bg-sky-950/30 border border-sky-200/70 dark:border-sky-800/60">
+                <p class="font-black text-sky-700 dark:text-sky-300">Agente Administrativo (30%)</p>
+                <p class="text-[11px] text-slate-600 dark:text-slate-300 mt-1">Informática (SOMA/MÉDIA, arquivos/PDF, segurança/phishing) + Específicos (CF art. 37 LIMPE, LC 973/2023 arts. 5º–9º, protocolo, redação, LGPD).</p>
+              </div>
+              <div class="p-3 rounded-2xl bg-emerald-50/60 dark:bg-emerald-950/30 border border-emerald-200/70 dark:border-emerald-800/60">
+                <p class="font-black text-emerald-700 dark:text-emerald-300">Agente de Combate às Endemias (30%)</p>
+                <p class="text-[11px] text-slate-600 dark:text-slate-300 mt-1">SUS (Leis 8.080/90 arts. 2º–7º e 8.142/90 arts. 1º–2º, APS/vigilância) + Específicos (Lei 11.350/06 arts. 4º–4º-B, Aedes/arboviroses, EPIs, zoonoses/índices).</p>
+              </div>
+            </div>
+
+            <div class="space-y-2">
+              <p class="text-xs font-black text-slate-600 dark:text-slate-300">📌 Próximas Trilhas Prioritárias (80/20):</p>
+              ${recs.length === 0
+                ? '<p class="text-xs text-slate-400">Importe ou cadastre trilhas (1 a 63) para receber sugestões automáticas 80/20.</p>'
+                : `<div class="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+                    ${recs.map(({ trail, score, mastered, srsDue }) => `
+                      <div class="p-3 rounded-2xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200/80 dark:border-slate-700/70 flex items-center justify-between gap-2 text-xs">
+                        <div class="min-w-0">
+                          <div class="flex items-center gap-1.5">
+                            <span class="px-2 py-0.5 rounded bg-indigo-100 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 text-[10px] font-black">${escHtml(getDiscipline(trail.disciplineId).short)}</span>
+                            <span class="text-[10px] font-extrabold text-slate-400">Prioridade ${score}</span>
+                            ${srsDue > 0 ? `<span class="px-1.5 py-0.5 rounded bg-orange-100 text-orange-700 text-[10px] font-black">${srsDue} SRS</span>` : ''}
+                          </div>
+                          <p class="font-black truncate mt-1">${escHtml(trail.title)}</p>
+                        </div>
+                        <button type="button" onclick="Player.openTrailRead('${trail.id}')" class="px-3 py-2 rounded-xl bg-indigo-600 text-white text-[11px] font-black shrink-0">${mastered ? 'Revisar' : 'Estudar'}</button>
+                      </div>
+                    `).join('')}
+                  </div>`
+              }
+            </div>
+          </div>
+        `;
       },
 
       renderVerticalSyllabusCard(roleId) {
@@ -2921,11 +3034,11 @@ Retorne APENAS JSON: {"questions":[{"disciplineId":"${slot.defaultDiscId}","topi
             ${draft && Array.isArray(draft.questions) && draft.questions.length > 0 ? `
               <div class="bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-800 rounded-2xl p-3.5 flex flex-wrap items-center justify-between gap-2 text-xs">
                 <div>
-                  <p class="font-black text-amber-900 dark:text-amber-200">📝 Prova / Cartão-Resposta em andamento: ${escHtml(draft.title)}</p>
+                  <p class="font-black text-amber-900 dark:text-amber-200">📝 Continuar prova em andamento: ${escHtml(draft.title)}</p>
                   <p class="text-[11px] text-amber-800/80 dark:text-amber-300/80">${Object.keys(draft.userAnswers || {}).length} de ${draft.questions.length} questões respondidas</p>
                 </div>
                 <div class="flex gap-1.5">
-                  <button type="button" onclick="Player.resumeExamDraft()" class="px-3.5 py-1.5 rounded-xl bg-amber-500 text-slate-950 font-black">▶ Continuar</button>
+                  <button type="button" onclick="Player.resumeExamDraft()" class="px-3.5 py-1.5 rounded-xl bg-amber-500 text-slate-950 font-black">▶ Continuar prova</button>
                   <button type="button" onclick="Player.clearExamDraft(); App.render();" class="px-2.5 py-1.5 rounded-xl bg-white dark:bg-slate-900 font-bold text-slate-500">Descartar</button>
                 </div>
               </div>
@@ -2950,13 +3063,14 @@ Retorne APENAS JSON: {"questions":[{"disciplineId":"${slot.defaultDiscId}","topi
               </div>
             </div>
 
+            ${this.renderStrategic8020Panel(currentRole)}
             ${this.showVerticalSyllabus ? this.renderVerticalSyllabusCard(currentRole === 'ace' ? 'ace' : 'ag_adm') : ''}
 
             <div class="bg-gradient-to-br from-indigo-600 to-blue-700 text-white rounded-3xl p-5 shadow-md flex flex-col sm:flex-row sm:items-center justify-between gap-4">
               <div>
-                <p class="text-[11px] font-bold uppercase tracking-wider text-indigo-200">TrilhaPG • Concursos Prefeitura de Praia Grande (Banca IBAM)</p>
-                <h2 class="font-black text-xl sm:text-2xl mt-0.5">Suas Trilhas Teóricas</h2>
-                <p class="text-xs text-indigo-100 mt-1">${mastered} de ${visibleTrails.length} trilhas dominadas (${pct}%) • 1 tópico do edital = 1 trilha integral</p>
+                <p class="text-[11px] font-bold uppercase tracking-wider text-indigo-200">TrilhaPG • Prefeitura de Praia Grande • Banca IBAM • Prova 21/02/2027</p>
+                <h2 class="font-black text-xl sm:text-2xl mt-0.5">Suas Trilhas Teóricas (1 a 63)</h2>
+                <p class="text-xs text-indigo-100 mt-1">${mastered} de ${visibleTrails.length} trilhas dominadas (${pct}%) • Todas as trilhas desbloqueadas</p>
               </div>
               <div class="flex gap-2">
                 <button type="button" onclick="App.openNewDisciplineModal()" class="px-3.5 py-2.5 rounded-2xl bg-white/15 hover:bg-white/25 text-xs font-extrabold backdrop-blur">+ Nova Matéria</button>
@@ -3000,12 +3114,185 @@ Retorne APENAS JSON: {"questions":[{"disciplineId":"${slot.defaultDiscId}","topi
         `;
       },
 
+      // --- ABA DEDICADA: DASHBOARD DE EVOLUÇÃO ---
+      viewEvolucao() {
+        const currentRole = state.selectedRole || 'all';
+        const discs = getAllDisciplines(currentRole);
+        const discIds = new Set(discs.map((d) => d.id));
+        const roleTrails = state.trails.filter((t) => discIds.has(t.disciplineId));
+        const doneTrails = roleTrails.filter((t) => state.progress?.[t.id]?.mastered).length;
+        const trailPct = roleTrails.length ? Math.round((doneTrails / roleTrails.length) * 100) : 0;
+
+        let totalQ = 0, totalCorrect = 0;
+        Object.entries(state.discStats || {}).forEach(([dId, st]) => {
+          if (discIds.has(dId) && st) { totalQ += st.answered || 0; totalCorrect += st.correct || 0; }
+        });
+        const avgAcc = totalQ > 0 ? Math.round((totalCorrect / totalQ) * 100) : 0;
+
+        const exams = state.examHistory || [];
+        const avgExamScore = exams.length
+          ? (exams.reduce((acc, e) => acc + Number(e.score100 !== undefined ? e.score100 : e.pct || 0), 0) / exams.length).toFixed(1)
+          : '0.0';
+
+        const cd = getExamCountdown();
+        const intensive = isIntensiveMode();
+
+        // Série temporal das últimas 8 tentativas de simulado / evolução
+        const chartSeries = exams.slice(0, 8).reverse().map((e, idx) => ({
+          label: `#${idx + 1}`,
+          date: e.date || '',
+          score: Math.max(0, Math.min(100, Number(e.score100 !== undefined ? e.score100 : e.pct || 0)))
+        }));
+
+        const svgChartHtml = chartSeries.length >= 2 ? (() => {
+          const w = 520, h = 150, padX = 32, padY = 20;
+          const innerW = w - padX * 2, innerH = h - padY * 2;
+          const pts = chartSeries.map((pt, i) => {
+            const x = padX + (i / (chartSeries.length - 1)) * innerW;
+            const y = padY + innerH - (pt.score / 100) * innerH;
+            return { ...pt, x, y };
+          });
+          const poly = pts.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ');
+          return `
+            <svg viewBox="0 0 ${w} ${h}" class="w-full h-40 overflow-visible">
+              <line x1="${padX}" y1="${padY + innerH * 0.5}" x2="${w - padX}" y2="${padY + innerH * 0.5}" stroke="currentColor" stroke-dasharray="4 4" class="text-slate-300 dark:text-slate-700" />
+              <polyline fill="none" stroke="#4f46e5" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" points="${poly}" />
+              ${pts.map((p) => `
+                <circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="4.5" fill="#4f46e5" />
+                <text x="${p.x.toFixed(1)}" y="${(p.y - 8).toFixed(1)}" text-anchor="middle" font-size="10" font-weight="800" fill="currentColor" class="text-slate-700 dark:text-slate-200">${p.score}</text>
+                <text x="${p.x.toFixed(1)}" y="${h - 2}" text-anchor="middle" font-size="10" font-weight="700" fill="currentColor" class="text-slate-400">${escHtml(p.label)}</text>
+              `).join('')}
+            </svg>
+          `;
+        })() : `<p class="text-xs text-slate-400 py-6 text-center">Conclua ao menos 2 simulados/cartões para visualizar a curva de evolução semanal/por prova.</p>`;
+
+        // Matriz 80/20 + Pontos fracos
+        const discMetrics = discs.map((d) => {
+          const st = state.discStats?.[d.id] || { answered: 0, correct: 0 };
+          const dTrails = state.trails.filter((t) => t.disciplineId === d.id);
+          const dDone = dTrails.filter((t) => state.progress?.[t.id]?.mastered).length;
+          const acc = st.answered > 0 ? Math.round((st.correct / st.answered) * 100) : 0;
+          const isWeak = st.answered > 0 && acc < 65;
+          return { d, st, dTrails, dDone, acc, isWeak };
+        }).sort((a, b) => (b.isWeak ? 1 : 0) - (a.isWeak ? 1 : 0) || a.acc - b.acc);
+
+        // Radar de Revisão (3 a 5 trilhas com menor desempenho ou sem revisão recente)
+        const radarItems = roleTrails
+          .map((t) => {
+            const prog = state.progress?.[t.id] || {};
+            const best = Number(prog.bestScore || 0);
+            const discSt = state.discStats?.[t.disciplineId];
+            const discAcc = discSt && discSt.answered > 0 ? Math.round((discSt.correct / discSt.answered) * 100) : 50;
+            const scoreRisk = (prog.mastered ? 20 : 60) + (100 - Math.min(best || discAcc, 100)) + computeTrail8020Score(t) * 0.25;
+            return { trail: t, prog, best, discAcc, scoreRisk };
+          })
+          .sort((a, b) => b.scoreRisk - a.scoreRisk)
+          .slice(0, 5);
+
+        return `
+          <div class="space-y-4 animate-fade-in">
+            <div class="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 p-5 flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h2 class="font-black text-xl">📈 Dashboard de Evolução — Praia Grande (21/02/2027)</h2>
+                <p class="text-xs text-slate-500">Métricas reais do seu desempenho • Isolamento ativo para perfil administrador.</p>
+              </div>
+              <button type="button" onclick="App.toggleIntensiveMode()" class="px-4 py-2 rounded-xl text-xs font-black ${intensive ? 'bg-amber-400 text-slate-950' : 'bg-slate-100 dark:bg-slate-800'}">
+                ${intensive ? '🔥 Intensivão: ATIVO' : '📘 Intensivão: INATIVO'}
+              </button>
+            </div>
+
+            <!-- KPIs -->
+            <div class="grid grid-cols-2 lg:grid-cols-5 gap-3">
+              <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4">
+                <p class="text-[10px] font-black uppercase text-slate-400">Contagem 21/02/2027</p>
+                <p class="text-xl font-black text-indigo-600 dark:text-indigo-400 mt-1">${cd.daysRemaining}d</p>
+                <p class="text-[11px] text-slate-500">${cd.weeksRemaining} semana(s)</p>
+              </div>
+              <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4">
+                <p class="text-[10px] font-black uppercase text-slate-400">Modo Intensivão</p>
+                <p class="text-xl font-black ${intensive ? 'text-amber-500' : 'text-slate-600 dark:text-slate-300'} mt-1">${intensive ? 'ATIVO' : 'OFF'}</p>
+                <p class="text-[11px] text-slate-500">Meta: ${getDailyTargetQuestions()}q/dia</p>
+              </div>
+              <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4">
+                <p class="text-[10px] font-black uppercase text-slate-400">Trilhas Concluídas</p>
+                <p class="text-xl font-black text-emerald-600 dark:text-emerald-400 mt-1">${trailPct}%</p>
+                <p class="text-[11px] text-slate-500">${doneTrails}/${roleTrails.length} trilhas</p>
+              </div>
+              <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4">
+                <p class="text-[10px] font-black uppercase text-slate-400">Média Acertos</p>
+                <p class="text-xl font-black text-sky-600 dark:text-sky-400 mt-1">${avgAcc}%</p>
+                <p class="text-[11px] text-slate-500">${totalCorrect}/${totalQ} questões</p>
+              </div>
+              <div class="col-span-2 lg:col-span-1 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4">
+                <p class="text-[10px] font-black uppercase text-slate-400">Média Simulados</p>
+                <p class="text-xl font-black text-violet-600 dark:text-violet-400 mt-1">${avgExamScore}</p>
+                <p class="text-[11px] text-slate-500">Escala 0–100 pts (${exams.length})</p>
+              </div>
+            </div>
+
+            <div class="responsive-grid-2 grid grid-cols-1 lg:grid-cols-2 gap-4">
+              <!-- Evolução Temporal -->
+              <div class="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 p-5 space-y-2">
+                <h3 class="font-black text-sm">📉 Evolução nas Provas &amp; Simulados (0–100)</h3>
+                <p class="text-[11px] text-slate-500">Linha tracejada indica nota de corte referência (50 pts).</p>
+                ${svgChartHtml}
+              </div>
+
+              <!-- Radar de Revisão -->
+              <div class="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 p-5 space-y-3">
+                <h3 class="font-black text-sm">🧭 Radar de Revisão (Prioridade 80/20)</h3>
+                <p class="text-[11px] text-slate-500">Trilhas/assuntos com maior necessidade de revisão antes de 21/02/2027.</p>
+                ${radarItems.length === 0
+                  ? '<p class="text-xs text-slate-400 py-4">Nenhuma trilha cadastrada ainda para compor o radar.</p>'
+                  : `<div class="space-y-2">
+                      ${radarItems.map(({ trail, prog, discAcc }) => `
+                        <div class="p-3 rounded-2xl bg-slate-50 dark:bg-slate-800/70 flex items-center justify-between gap-2 text-xs">
+                          <div class="min-w-0">
+                            <p class="font-black truncate">${escHtml(trail.title)}</p>
+                            <p class="text-[10px] text-slate-400">${escHtml(getDiscipline(trail.disciplineId).short)} • ${prog.mastered ? 'Dominada' : 'Em andamento'} • Ref. ${discAcc}%</p>
+                          </div>
+                          <button type="button" onclick="Player.openTrailRead('${trail.id}')" class="px-3 py-1.5 rounded-xl bg-rose-600 text-white text-[11px] font-black shrink-0">Revisar Agora</button>
+                        </div>
+                      `).join('')}
+                    </div>`
+                }
+              </div>
+            </div>
+
+            <!-- Desempenho por Disciplina e Matriz 80/20 -->
+            <div class="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 p-5 space-y-3">
+              <h3 class="font-black text-sm">🎯 Desempenho por Disciplina &amp; Matriz 80/20 (Pontos Fracos em Destaque)</h3>
+              <div class="space-y-2.5">
+                ${discMetrics.map(({ d, st, dTrails, dDone, acc, isWeak }) => {
+                  const bucketLabel = d.bucket === 'base_40' ? 'Base Comum 40%' : d.bucket === 'adm_30' ? 'Ag. Adm 30%' : 'ACE 30%';
+                  return `
+                    <div class="p-3.5 rounded-2xl border ${isWeak ? 'border-rose-300 dark:border-rose-800 bg-rose-50/40 dark:bg-rose-950/20' : 'border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-800/40'} text-xs space-y-1.5">
+                      <div class="flex flex-wrap items-center justify-between gap-2">
+                        <div class="flex items-center gap-2">
+                          <span>${d.icon}</span>
+                          <span class="font-black">${escHtml(d.short)}</span>
+                          <span class="px-2 py-0.5 rounded bg-slate-200 dark:bg-slate-700 text-[10px] font-black">${bucketLabel}</span>
+                          ${isWeak ? '<span class="px-2 py-0.5 rounded bg-rose-600 text-white text-[10px] font-black">⚠️ Ponto Fraco</span>' : ''}
+                        </div>
+                        <span class="font-black">${st.answered > 0 ? `${st.correct}/${st.answered} (${acc}%)` : 'Sem questões'} • ${dDone}/${dTrails.length} trilhas</span>
+                      </div>
+                      <div class="h-2 bg-slate-200 dark:bg-slate-700 rounded-full overflow-hidden">
+                        <div class="h-full ${isWeak ? 'bg-rose-500' : 'bg-emerald-500'}" style="width:${st.answered > 0 ? acc : 0}%"></div>
+                      </div>
+                    </div>
+                  `;
+                }).join('')}
+              </div>
+            </div>
+          </div>
+        `;
+      },
+
       openDiscipline(id) { this.selectedDiscId = id; this.render(); },
 
       viewDisciplineTrails(discId) {
         const d = getDiscipline(discId);
         const list = state.trails.filter((t) => t.disciplineId === discId).sort((a, b) => (a.order || 0) - (b.order || 0));
-        const admin = isAdminUser();
         const isCustom = (state.customDisciplines || []).some((c) => c.id === discId);
 
         return `
@@ -3042,7 +3329,7 @@ Retorne APENAS JSON: {"questions":[{"disciplineId":"${slot.defaultDiscId}","topi
                       <div>
                         <div class="flex items-center justify-between gap-1.5 mb-1.5">
                           <span class="text-[10px] font-black uppercase text-indigo-600 dark:text-indigo-400">Etapa ${idx + 1} • ${escHtml(t.breadcrumb || '')}</span>
-                          <span class="px-2 py-0.5 rounded-full text-[10px] font-black bg-slate-100 dark:bg-slate-800">${t.origemIa ? '✨ IA' : qLen > 0 ? '📝 JSON' : '📖 Teoria'}</span>
+                          <span class="px-2 py-0.5 rounded-full text-[10px] font-black bg-slate-100 dark:bg-slate-800">${qLen > 0 ? '📝 JSON' : '📖 Teoria'}</span>
                         </div>
                         <h3 class="font-black text-sm sm:text-base">${escHtml(t.title)}</h3>
                         <p class="text-xs text-slate-500 mt-0.5">${escHtml(t.subtitle)} • ${readCount}/${secTotal} lidas • ${qLen} questão(ões)</p>
@@ -3050,7 +3337,6 @@ Retorne APENAS JSON: {"questions":[{"disciplineId":"${slot.defaultDiscId}","topi
                       <div class="flex flex-wrap items-center gap-1.5 pt-2 border-t border-slate-100 dark:border-slate-800">
                         <button type="button" onclick="Player.openTrailRead('${t.id}')" class="flex-1 min-w-[120px] py-2 rounded-xl bg-indigo-600 text-white text-xs font-extrabold">${prog.mastered ? '✅ Revisar' : '📖 Estudar'}</button>
                         <button type="button" onclick="App.openImportTrailQuestionsModal('${t.id}')" class="px-2.5 py-2 rounded-xl bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 text-[11px] font-extrabold" title="Importar Questões (JSON) nesta trilha">📥 Questões (JSON)</button>
-                        ${admin ? `<button type="button" onclick="App.promptUpgradeAI('${t.id}', false)" class="px-2.5 py-2 rounded-xl bg-violet-100 text-violet-700 text-[11px] font-extrabold" title="Gerar questões com IA">✨ IA</button>` : ''}
                         <button type="button" onclick="App.confirmDeleteTrail('${t.id}')" class="px-2.5 py-2 rounded-xl bg-rose-100 dark:bg-rose-950/50 text-rose-600 text-[11px] font-extrabold" title="Excluir trilha inteira">🗑️</button>
                       </div>
                     </div>
@@ -3062,7 +3348,7 @@ Retorne APENAS JSON: {"questions":[{"disciplineId":"${slot.defaultDiscId}","topi
         `;
       },
 
-      // --- MODAL: IMPORTAR QUESTÕES (JSON) DIRETAMENTE DENTRO DE UMA TRILHA ---
+      // --- IMPORTAÇÃO DE QUESTÕES JSON (UNITÁRIA + LOTE MÚLTIPLO / TRILHAS 1–63) ---
       openImportTrailQuestionsModal(trailId) {
         const t = state.trails.find((x) => x.id === trailId);
         if (!t) return;
@@ -3071,22 +3357,22 @@ Retorne APENAS JSON: {"questions":[{"disciplineId":"${slot.defaultDiscId}","topi
         Modal.open(`
           <div class="space-y-4">
             <div class="flex items-center justify-between">
-              <h3 class="font-black text-base">📥 Importar Questões (JSON) na Trilha</h3>
+              <h3 class="font-black text-base">📥 Importar Questões (JSON)</h3>
               <button type="button" onclick="Modal.close()" class="text-slate-400 font-bold">✕</button>
             </div>
             <div class="p-3 rounded-2xl bg-indigo-50/70 dark:bg-indigo-950/40 border border-indigo-200/70 dark:border-indigo-800/70 text-xs">
               <p class="font-black text-indigo-700 dark:text-indigo-300 truncate">${escHtml(t.title)}</p>
-              <p class="text-[11px] text-slate-500 mt-0.5">Questões atuais nesta trilha: <strong>${currentCount}</strong></p>
+              <p class="text-[11px] text-slate-500 mt-0.5">Questões atuais nesta trilha: <strong>${currentCount}</strong> • Suporta 1 ou vários .json (trilha_01.json ... trilha_63.json) e lote de trilhas.</p>
             </div>
             <div class="space-y-2.5">
               <div class="flex flex-wrap items-center justify-between gap-2">
                 <label for="tq-json-file" class="px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 text-xs font-extrabold cursor-pointer">
-                  📄 Selecionar arquivo .json
-                  <input id="tq-json-file" name="tq-json-file" type="file" accept=".json" class="hidden" onchange="App.loadTrailQuestionsJsonFile(this.files[0])" />
+                  📄 Selecionar arquivo(s) .json
+                  <input id="tq-json-file" name="tq-json-file" type="file" accept=".json" multiple class="hidden" onchange="App.handleBatchTrailJsonFiles(this.files, '${t.id}')" />
                 </label>
-                <button type="button" onclick="App.fillSampleTrailQuestionsJson()" class="text-[11px] font-extrabold text-indigo-600 dark:text-indigo-400 underline">Inserir modelo de exemplo</button>
+                <button type="button" onclick="App.fillSampleTrailQuestionsJson()" class="text-[11px] font-extrabold text-indigo-600 dark:text-indigo-400 underline">Inserir exemplo (objetivas + discursivas)</button>
               </div>
-              <textarea id="tq-json-raw" name="tq-json-raw" rows="7" placeholder='[{"enunciado":"...","opcoes":["A","B","C","D"],"respostaCorreta":0,"fundamentacao":"...","dicaBanca":"..."}]' class="w-full p-3 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-mono"></textarea>
+              <textarea id="tq-json-raw" name="tq-json-raw" rows="7" placeholder='Cole o JSON da trilha ou um lote de trilhas/questões...' class="w-full p-3 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-mono"></textarea>
               <div class="flex items-center gap-4 text-xs font-bold">
                 <label class="flex items-center gap-1.5 cursor-pointer">
                   <input type="radio" name="tq-mode" value="replace" checked class="accent-indigo-600" />
@@ -3094,29 +3380,202 @@ Retorne APENAS JSON: {"questions":[{"disciplineId":"${slot.defaultDiscId}","topi
                 </label>
                 <label class="flex items-center gap-1.5 cursor-pointer">
                   <input type="radio" name="tq-mode" value="append" class="accent-indigo-600" />
-                  <span>Adicionar às existentes</span>
+                  <span>Adicionar às existentes (deduplicando)</span>
                 </label>
               </div>
             </div>
-            <button type="button" onclick="App.saveTrailQuestionsFromJson('${t.id}')" class="w-full py-3 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black shadow">✅ Salvar Questões na Trilha</button>
+            <button type="button" onclick="App.saveTrailQuestionsFromJson('${t.id}')" class="w-full py-3 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black shadow">✅ Salvar / Rotear Questões</button>
           </div>
         `);
       },
 
-      async loadTrailQuestionsJsonFile(file) {
-        if (!file) return;
+      resolveTrailFromHint(hintStr, fallbackTrailId = '') {
+        const s = String(hintStr || '').trim();
+        if (s) {
+          const exactId = state.trails.find((tr) => String(tr.id) === s);
+          if (exactId) return exactId;
+
+          const mNum = s.match(/trilha[_\s-]*0*(\d{1,2})\b/i) || s.match(/^0*(\d{1,2})\b/);
+          if (mNum) {
+            const num = Number(mNum[1]);
+            if (num >= 1 && num <= 63) {
+              const byNum = state.trails.find((tr) => {
+                const orderNum = ApostilaParser.extractTrilhaOrderNum(tr.title);
+                return orderNum === num || Number(tr.order) === num;
+              });
+              if (byNum) return byNum;
+            }
+          }
+        }
+        return fallbackTrailId ? state.trails.find((tr) => tr.id === fallbackTrailId) || null : null;
+      },
+
+      normalizeQuestionList(rawItems, defaultTrailTitle = '') {
+        const letterMap = { A: 0, B: 1, C: 2, D: 3, E: 4 };
+        return rawItems.map((q, idx) => {
+          if (!q || !q.enunciado) {
+            throw new Error(`Questão #${idx + 1} inválida: informe "enunciado".`);
+          }
+          const tipoRaw = String(q.tipo || '').trim().toLowerCase();
+          const isDisc = ['discursiva', 'discursive', 'caderno', 'aberta'].includes(tipoRaw) || (!Array.isArray(q.opcoes) && tipoRaw !== 'objetiva');
+
+          if (isDisc) {
+            const chave = Array.isArray(q.pontoChaveRevisao)
+              ? q.pontoChaveRevisao.map((p) => String(p).trim()).filter(Boolean).join('\n• ')
+              : String(q.pontoChaveRevisao || q.padraoResposta || q.fundamentacao || '').trim();
+            const formattedKey = Array.isArray(q.pontoChaveRevisao) && chave ? `• ${chave}` : chave;
+
+            return {
+              id: q.id || uid(`qd_${idx}`),
+              tipo: 'discursiva',
+              topicoRef: q.topicoRef || defaultTrailTitle || 'Discursiva',
+              enunciado: String(q.enunciado).trim(),
+              opcoes: [],
+              respostaCorreta: null,
+              pontoChaveRevisao: formattedKey,
+              fundamentacao: q.fundamentacao ? String(q.fundamentacao).trim() : formattedKey,
+              dicaBanca: q.dicaBanca ? String(q.dicaBanca).trim() : ''
+            };
+          }
+
+          if (!Array.isArray(q.opcoes) || q.opcoes.length < 2) {
+            throw new Error(`Questão objetiva #${idx + 1} inválida: informe "opcoes" com ao menos 2 alternativas.`);
+          }
+          let ans = q.respostaCorreta;
+          if (typeof ans === 'string') {
+            const up = ans.trim().toUpperCase();
+            ans = letterMap[up] !== undefined ? letterMap[up] : Number(up);
+          }
+          ans = Number(ans);
+          if (Number.isNaN(ans) || ans < 0 || ans >= q.opcoes.length) {
+            throw new Error(`Questão objetiva #${idx + 1}: "respostaCorreta" inválida.`);
+          }
+          return {
+            id: q.id || uid(`q_${idx}`),
+            tipo: 'multiple_choice',
+            topicoRef: q.topicoRef || defaultTrailTitle || 'Objetiva',
+            enunciado: String(q.enunciado).trim(),
+            opcoes: q.opcoes.map((o) => String(o).trim()),
+            respostaCorreta: ans,
+            fundamentacao: q.fundamentacao ? String(q.fundamentacao).trim() : '',
+            dicaBanca: q.dicaBanca ? String(q.dicaBanca).trim() : ''
+          };
+        });
+      },
+
+      extractQuestionsFromParsedPayload(parsed) {
+        const items = [];
+        if (Array.isArray(parsed)) {
+          parsed.forEach((entry) => {
+            if (entry && typeof entry === 'object' && (Array.isArray(entry.questions) || Array.isArray(entry.questoesObjetivas) || Array.isArray(entry.questoesDiscursivas))) {
+              const hint = entry.trilhaId || entry.trailId || entry.trilhaNumero || entry.numero || entry.title || '';
+              const subList = [
+                ...(Array.isArray(entry.questoesObjetivas) ? entry.questoesObjetivas.map((x) => ({ ...x, tipo: x.tipo || 'objetiva' })) : []),
+                ...(Array.isArray(entry.questoesDiscursivas) ? entry.questoesDiscursivas.map((x) => ({ ...x, tipo: 'discursiva' })) : []),
+                ...(Array.isArray(entry.questions) ? entry.questions : [])
+              ];
+              subList.forEach((q) => items.push({ q, hint }));
+            } else {
+              const hint = entry?.trilhaId || entry?.trailId || entry?.trilhaNumero || entry?.trilha || '';
+              items.push({ q: entry, hint });
+            }
+          });
+        } else if (parsed && typeof parsed === 'object') {
+          const hint = parsed.trilhaId || parsed.trailId || parsed.trilhaNumero || parsed.numero || parsed.title || '';
+          if (Array.isArray(parsed.questoesObjetivas)) {
+            parsed.questoesObjetivas.forEach((q) => items.push({ q: { ...q, tipo: q.tipo || 'objetiva' }, hint: q.trilhaId || q.trailId || q.trilhaNumero || hint }));
+          }
+          if (Array.isArray(parsed.questoesDiscursivas)) {
+            parsed.questoesDiscursivas.forEach((q) => items.push({ q: { ...q, tipo: 'discursiva' }, hint: q.trilhaId || q.trailId || q.trilhaNumero || hint }));
+          }
+          if (Array.isArray(parsed.questions)) {
+            parsed.questions.forEach((q) => items.push({ q, hint: q.trilhaId || q.trailId || q.trilhaNumero || hint }));
+          }
+          if (Array.isArray(parsed.lote)) {
+            parsed.lote.forEach((sub) => {
+              this.extractQuestionsFromParsedPayload(sub).forEach((x) => items.push(x));
+            });
+          }
+        }
+        return items;
+      },
+
+      routeAndMergeBatchPayloads(entriesWithHints, defaultTrailId = '', appendMode = false) {
+        const grouped = new Map();
+        const unmatched = [];
+
+        entriesWithHints.forEach(({ q, hint }) => {
+          const targetTrail = this.resolveTrailFromHint(hint, defaultTrailId);
+          if (!targetTrail) {
+            unmatched.push(q);
+            return;
+          }
+          if (!grouped.has(targetTrail.id)) grouped.set(targetTrail.id, { trail: targetTrail, rawQs: [] });
+          grouped.get(targetTrail.id).rawQs.push(q);
+        });
+
+        const summary = [];
+        grouped.forEach(({ trail, rawQs }) => {
+          const normalized = this.normalizeQuestionList(rawQs, trail.title);
+          const existing = appendMode ? [...(trail.questions || [])] : [];
+          const seenKeys = new Set(existing.map((eq) => `${eq.tipo}|${String(eq.enunciado || '').trim().toLowerCase()}`));
+          let addedCount = 0;
+
+          normalized.forEach((nq) => {
+            const key = `${nq.tipo}|${String(nq.enunciado || '').trim().toLowerCase()}`;
+            if (!seenKeys.has(key)) {
+              seenKeys.add(key);
+              existing.push(nq);
+              addedCount++;
+            }
+          });
+
+          trail.questions = existing;
+          trail.origemIa = false;
+          summary.push({
+            trailId: trail.id,
+            title: trail.title,
+            importedCount: appendMode ? addedCount : normalized.length,
+            totalInTrail: trail.questions.length
+          });
+        });
+
+        return { summary, unmatchedCount: unmatched.length };
+      },
+
+      async handleBatchTrailJsonFiles(fileList, defaultTrailId = '') {
+        const files = Array.from(fileList || []).filter((f) => f.name.toLowerCase().endsWith('.json'));
+        if (!files.length) return;
         try {
-          const text = await file.text();
-          const box = document.getElementById('tq-json-raw');
-          if (box) box.value = text;
-          showToast('Arquivo JSON carregado!', 'info');
+          const allEntries = [];
+          for (const file of files) {
+            const txt = await file.text();
+            const parsed = JSON.parse(txt);
+            const extracted = this.extractQuestionsFromParsedPayload(parsed);
+            extracted.forEach((item) => {
+              allEntries.push({ q: item.q, hint: item.hint || file.name });
+            });
+          }
+          if (!allEntries.length) throw new Error('Nenhuma questão encontrada nos arquivos selecionados.');
+
+          const appendMode = document.querySelector('input[name="tq-mode"]:checked')?.value === 'append';
+          const res = this.routeAndMergeBatchPayloads(allEntries, defaultTrailId, appendMode);
+          if (!res.summary.length) throw new Error('Nenhuma trilha correspondente encontrada para rotear as questões.');
+
+          this.batchSummary = res.summary;
+          persistState(true, isAdminUser());
+          Modal.close();
+          const totalImported = res.summary.reduce((a, b) => a + b.importedCount, 0);
+          showToast(`Importadas ${totalImported} questão(ões) em ${res.summary.length} trilha(s)!`, 'success');
+          this.render();
         } catch (e) {
-          showToast('Não foi possível ler o arquivo.', 'error');
+          showToast('Erro na importação em lote: ' + e.message, 'error');
         }
       },
 
       fillSampleTrailQuestionsJson() {
         const sample = {
+          trilhaNumero: 1,
           questoesObjetivas: [
             {
               topicoRef: "Compreensão x Interpretação",
@@ -3149,91 +3608,22 @@ Retorne APENAS JSON: {"questions":[{"disciplineId":"${slot.defaultDiscId}","topi
       },
 
       saveTrailQuestionsFromJson(trailId) {
-        const t = state.trails.find((x) => x.id === trailId);
-        if (!t) return;
         try {
           const raw = (document.getElementById('tq-json-raw')?.value || '').trim();
-          if (!raw) throw new Error('Cole o JSON de questões ou selecione um arquivo .json.');
+          if (!raw) throw new Error('Cole o JSON de questões ou selecione arquivo(s) .json.');
           const parsed = JSON.parse(raw);
-
-          const rawItems = [];
-          if (Array.isArray(parsed)) {
-            parsed.forEach((item) => rawItems.push(item));
-          } else if (parsed && typeof parsed === 'object') {
-            if (Array.isArray(parsed.questoesObjetivas)) {
-              parsed.questoesObjetivas.forEach((q) => rawItems.push({ ...q, tipo: q.tipo || 'objetiva' }));
-            }
-            if (Array.isArray(parsed.questoesDiscursivas)) {
-              parsed.questoesDiscursivas.forEach((q) => rawItems.push({ ...q, tipo: 'discursiva' }));
-            }
-            if (Array.isArray(parsed.questions)) {
-              parsed.questions.forEach((q) => rawItems.push(q));
-            }
-          }
-
-          if (!rawItems.length) {
-            throw new Error('JSON sem questões reconhecíveis.');
-          }
-
-          const letterMap = { A: 0, B: 1, C: 2, D: 3, E: 4 };
-          const normalized = rawItems.map((q, idx) => {
-            if (!q || !q.enunciado) {
-              throw new Error(`Questão #${idx + 1} inválida: informe "enunciado".`);
-            }
-
-            const tipoRaw = String(q.tipo || '').trim().toLowerCase();
-            const isDisc = ['discursiva', 'discursive', 'caderno', 'aberta'].includes(tipoRaw) || (!Array.isArray(q.opcoes) && tipoRaw !== 'objetiva');
-
-            if (isDisc) {
-              const chave = Array.isArray(q.pontoChaveRevisao)
-                ? q.pontoChaveRevisao.map((p) => String(p).trim()).filter(Boolean).join('\n• ')
-                : String(q.pontoChaveRevisao || q.padraoResposta || q.fundamentacao || '').trim();
-              const formattedKey = Array.isArray(q.pontoChaveRevisao) && chave ? `• ${chave}` : chave;
-
-              return {
-                id: q.id || uid(`${t.id}_qd_${idx}`),
-                tipo: 'discursiva',
-                topicoRef: q.topicoRef || t.title,
-                enunciado: String(q.enunciado).trim(),
-                opcoes: [],
-                respostaCorreta: null,
-                pontoChaveRevisao: formattedKey,
-                fundamentacao: q.fundamentacao ? String(q.fundamentacao).trim() : formattedKey,
-                dicaBanca: q.dicaBanca ? String(q.dicaBanca).trim() : ''
-              };
-            }
-
-            if (!Array.isArray(q.opcoes) || q.opcoes.length < 2) {
-              throw new Error(`Questão objetiva #${idx + 1} inválida: informe "opcoes" com ao menos 2 alternativas.`);
-            }
-            let ans = q.respostaCorreta;
-            if (typeof ans === 'string') {
-              const up = ans.trim().toUpperCase();
-              ans = letterMap[up] !== undefined ? letterMap[up] : Number(up);
-            }
-            ans = Number(ans);
-            if (Number.isNaN(ans) || ans < 0 || ans >= q.opcoes.length) {
-              throw new Error(`Questão objetiva #${idx + 1}: "respostaCorreta" inválida (use 0 a ${q.opcoes.length - 1} ou A-D).`);
-            }
-            return {
-              id: q.id || uid(`${t.id}_q_${idx}`),
-              tipo: 'multiple_choice',
-              topicoRef: q.topicoRef || t.title,
-              enunciado: String(q.enunciado).trim(),
-              opcoes: q.opcoes.map((o) => String(o).trim()),
-              respostaCorreta: ans,
-              fundamentacao: q.fundamentacao ? String(q.fundamentacao).trim() : '',
-              dicaBanca: q.dicaBanca ? String(q.dicaBanca).trim() : ''
-            };
-          });
+          const entries = this.extractQuestionsFromParsedPayload(parsed);
+          if (!entries.length) throw new Error('JSON sem questões reconhecíveis.');
 
           const mode = document.querySelector('input[name="tq-mode"]:checked')?.value || 'replace';
-          t.questions = mode === 'append' ? [...(t.questions || []), ...normalized] : normalized;
-          t.origemIa = false;
+          const res = this.routeAndMergeBatchPayloads(entries, trailId, mode === 'append');
+          if (!res.summary.length) throw new Error('Nenhuma trilha encontrada para vincular as questões.');
 
+          this.batchSummary = res.summary;
           persistState(true, isAdminUser());
           Modal.close();
-          showToast(`${normalized.length} questão(ões) salva(s) na trilha!`, 'success');
+          const totalImported = res.summary.reduce((a, b) => a + b.importedCount, 0);
+          showToast(`${totalImported} questão(ões) salva(s) em ${res.summary.length} trilha(s)!`, 'success');
 
           if (!document.getElementById('player-overlay').classList.contains('hidden') && Player.mode === 'read') {
             Player.renderRead();
@@ -3266,7 +3656,7 @@ Retorne APENAS JSON: {"questions":[{"disciplineId":"${slot.defaultDiscId}","topi
             ${this.revSubTab === 'due' ? `
               <div class="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 p-6 space-y-4">
                 <div class="flex flex-wrap items-center justify-between gap-3">
-                  <div><h2 class="font-black text-lg">Fila SRS de Hoje (${todayISO(0)})</h2><p class="text-xs text-slate-500">Revisões espaçadas agendadas.</p></div>
+                  <div><h2 class="font-black text-lg">Fila SRS de Hoje (${todayISO(0)})</h2><p class="text-xs text-slate-500">Revisões espaçadas agendadas${isIntensiveMode() ? ' • Ritmo acelerado (Modo Intensivão)' : ''}.</p></div>
                   <div class="flex gap-2">
                     <button type="button" onclick="App.startSRS(true)" class="px-3.5 py-2.5 rounded-xl bg-orange-500 text-white text-xs font-black ${duePrio.length ? '' : 'opacity-40'}" ${duePrio.length ? '' : 'disabled'}>⭐ Só Foco (${duePrio.length})</button>
                     <button type="button" onclick="App.startSRS(false)" class="px-4 py-2.5 rounded-xl bg-indigo-600 text-white text-xs font-black ${dueAll.length ? '' : 'opacity-40'}" ${dueAll.length ? '' : 'disabled'}>▶ Revisar Tudo (${dueAll.length})</button>
@@ -3298,14 +3688,28 @@ Retorne APENAS JSON: {"questions":[{"disciplineId":"${slot.defaultDiscId}","topi
         const customExams = state.customExams || [];
         const history = state.examHistory || [];
         const admin = isAdminUser();
+        const draft = state.activeExamDraft;
 
         return `
           <div class="space-y-4">
+            ${draft && Array.isArray(draft.questions) && draft.questions.length > 0 ? `
+              <div class="bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-800 rounded-2xl p-3.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+                <div>
+                  <p class="font-black text-amber-900 dark:text-amber-200">📝 Continuar prova em andamento: ${escHtml(draft.title)}</p>
+                  <p class="text-[11px] text-amber-800/80 dark:text-amber-300/80">${Object.keys(draft.userAnswers || {}).length} de ${draft.questions.length} questões respondidas</p>
+                </div>
+                <div class="flex gap-1.5">
+                  <button type="button" onclick="Player.resumeExamDraft()" class="px-3.5 py-1.5 rounded-xl bg-amber-500 text-slate-950 font-black">▶ Continuar prova</button>
+                  <button type="button" onclick="Player.clearExamDraft(); App.render();" class="px-2.5 py-1.5 rounded-xl bg-white dark:bg-slate-900 font-bold text-slate-500">Descartar</button>
+                </div>
+              </div>
+            ` : ''}
+
             <div class="bg-gradient-to-r from-emerald-600 to-teal-600 text-white rounded-3xl p-5 shadow-md flex flex-col sm:flex-row sm:items-center justify-between gap-4">
               <div>
                 <p class="text-[11px] font-black uppercase tracking-wider text-emerald-100">🔘 Cartão-Resposta Digital Avulso • Correção Instantânea</p>
                 <h3 class="font-black text-lg mt-0.5">Preencha Bolhas de Qualquer Prova Externa</h3>
-                <p class="text-xs text-emerald-50 mt-1">Cole apenas o gabarito oficial (ex.: <code>1-A, 2-C, 3-B, 4-D</code>), marque suas bolhas e receba a nota de 0 a 100 na hora.</p>
+                <p class="text-xs text-emerald-50 mt-1">Cole apenas o gabarito oficial (ex.: <code>1-A, 2-C, 3-B, 4-D</code> ou <code>ABCD...</code>; <code>X</code>/<code>*</code> para anulada), marque suas bolhas e receba a nota de 0 a 100 na hora.</p>
               </div>
               <button type="button" onclick="Player.openQuickKeyModal()" class="px-5 py-3.5 rounded-2xl bg-white text-emerald-800 text-xs font-black shadow-lg hover:bg-emerald-50 shrink-0">
                 🔘 Criar Cartão-Resposta Avulso
@@ -3316,7 +3720,7 @@ Retorne APENAS JSON: {"questions":[{"disciplineId":"${slot.defaultDiscId}","topi
               <div class="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 p-5 space-y-3 shadow-sm flex flex-col justify-between">
                 <div class="space-y-2">
                   <div class="flex items-center justify-between">
-                    <span class="px-2.5 py-1 rounded-xl bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 text-[11px] font-black">🏢 Agente Administrativo</span>
+                    <span class="px-2.5 py-1 rounded-xl bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 text-[11px] font-black">🏢 AGENTE_ADMINISTRATIVO</span>
                     <span class="text-xs font-extrabold text-slate-400">30q • 100 pontos</span>
                   </div>
                   <h3 class="font-black text-base">Simulado Oficial IBAM — Ag. Administrativo</h3>
@@ -3330,14 +3734,13 @@ Retorne APENAS JSON: {"questions":[{"disciplineId":"${slot.defaultDiscId}","topi
                 <div class="flex flex-wrap gap-2 pt-1">
                   <button type="button" onclick="App.launchFullExamFromBank('ag_adm', false)" class="flex-1 py-3 rounded-2xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-black shadow">▶ Prova Online (30q)</button>
                   <button type="button" onclick="App.launchFullExamFromBank('ag_adm', true)" class="px-3.5 py-3 rounded-2xl bg-slate-100 dark:bg-slate-800 text-xs font-black">🔘 Bolhas</button>
-                  ${admin ? `<button type="button" onclick="App.aiExamRole='ag_adm'; App.tab='gerenciador'; App.mgrSubTab='ai_exam'; App.render();" class="px-3 py-3 rounded-2xl bg-violet-100 text-violet-700 text-xs font-black">✨ IA</button>` : ''}
                 </div>
               </div>
 
               <div class="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 p-5 space-y-3 shadow-sm flex flex-col justify-between">
                 <div class="space-y-2">
                   <div class="flex items-center justify-between">
-                    <span class="px-2.5 py-1 rounded-xl bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 text-[11px] font-black">🦟 Endemias (ACE)</span>
+                    <span class="px-2.5 py-1 rounded-xl bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 text-[11px] font-black">🦟 AGENTE_COMBATE_ENDEMIAS</span>
                     <span class="text-xs font-extrabold text-slate-400">40q • 100 pontos</span>
                   </div>
                   <h3 class="font-black text-base">Simulado Oficial IBAM — Endemias (ACE)</h3>
@@ -3351,7 +3754,6 @@ Retorne APENAS JSON: {"questions":[{"disciplineId":"${slot.defaultDiscId}","topi
                 <div class="flex flex-wrap gap-2 pt-1">
                   <button type="button" onclick="App.launchFullExamFromBank('ace', false)" class="flex-1 py-3 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black shadow">▶ Prova Online (40q)</button>
                   <button type="button" onclick="App.launchFullExamFromBank('ace', true)" class="px-3.5 py-3 rounded-2xl bg-slate-100 dark:bg-slate-800 text-xs font-black">🔘 Bolhas</button>
-                  ${admin ? `<button type="button" onclick="App.aiExamRole='ace'; App.tab='gerenciador'; App.mgrSubTab='ai_exam'; App.render();" class="px-3 py-3 rounded-2xl bg-violet-100 text-violet-700 text-xs font-black">✨ IA</button>` : ''}
                 </div>
               </div>
             </div>
@@ -3363,25 +3765,33 @@ Retorne APENAS JSON: {"questions":[{"disciplineId":"${slot.defaultDiscId}","topi
               </div>
               ${customExams.length === 0 ? '<p class="text-xs text-slate-400">Nenhum simulado ou cartão-resposta avulso salvo ainda.</p>' : `
                 <div class="space-y-2">
-                  ${customExams.map((ex) => `
-                    <div class="p-3 rounded-2xl bg-slate-50 dark:bg-slate-800/70 flex flex-wrap items-center justify-between gap-2 text-xs">
-                      <div class="min-w-0">
-                        <div class="flex items-center gap-1.5">
-                          <p class="font-black truncate">${escHtml(ex.title)}</p>
-                          ${ex.isQuickKeyOnly ? '<span class="px-2 py-0.5 rounded-full bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 text-[10px] font-black shrink-0">🔘 Gabarito Avulso</span>' : ''}
-                          ${ex.isOfficialPublic ? '<span class="px-2 py-0.5 rounded-full bg-sky-100 text-sky-700 text-[10px] font-black shrink-0">🌐 Oficial</span>' : ''}
+                  ${customExams.map((ex) => {
+                    const cargoBadge = ex.roleCode === 'AGENTE_ADMINISTRATIVO'
+                      ? 'AGENTE_ADMINISTRATIVO'
+                      : ex.roleCode === 'AGENTE_COMBATE_ENDEMIAS'
+                        ? 'AGENTE_COMBATE_ENDEMIAS'
+                        : (ex.roleId === 'ace' ? 'AGENTE_COMBATE_ENDEMIAS' : ex.roleId === 'ag_adm' ? 'AGENTE_ADMINISTRATIVO' : 'GERAL');
+                    return `
+                      <div class="p-3 rounded-2xl bg-slate-50 dark:bg-slate-800/70 flex flex-wrap items-center justify-between gap-2 text-xs">
+                        <div class="min-w-0">
+                          <div class="flex flex-wrap items-center gap-1.5">
+                            <p class="font-black truncate">${escHtml(ex.title)}</p>
+                            <span class="px-2 py-0.5 rounded-full bg-indigo-100 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 text-[10px] font-black shrink-0">${escHtml(cargoBadge)}</span>
+                            ${ex.isQuickKeyOnly ? '<span class="px-2 py-0.5 rounded-full bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 text-[10px] font-black shrink-0">🔘 Gabarito Avulso</span>' : ''}
+                            ${ex.isOfficialPublic ? '<span class="px-2 py-0.5 rounded-full bg-sky-100 text-sky-700 text-[10px] font-black shrink-0">🌐 Oficial</span>' : ''}
+                          </div>
+                          <p class="text-[11px] text-slate-400">${(ex.questions || []).length} questões</p>
                         </div>
-                        <p class="text-[11px] text-slate-400">${(ex.questions || []).length} questões</p>
+                        <div class="flex flex-wrap items-center gap-1.5 shrink-0">
+                          ${!ex.isQuickKeyOnly ? `<button type="button" onclick="Player.openFullExam(state.customExams.find(e=>e.id==='${ex.id}'))" class="px-3 py-2 rounded-xl bg-indigo-600 text-white font-black">▶ Prova Online</button>` : ''}
+                          <button type="button" onclick="Player.openBubbleSheet(state.customExams.find(e=>e.id==='${ex.id}'))" class="px-3 py-2 rounded-xl bg-emerald-600 text-white font-black">🔘 Cartão Bolhas</button>
+                          ${!ex.isQuickKeyOnly ? `<button type="button" onclick="ExamExporter.printBooklet(state.customExams.find(e=>e.id==='${ex.id}'))" class="px-2.5 py-2 rounded-xl bg-slate-200 dark:bg-slate-700 font-extrabold">🖨️ PDF</button>` : ''}
+                          <button type="button" onclick="ExamExporter.downloadJson(state.customExams.find(e=>e.id==='${ex.id}'))" class="px-2.5 py-2 rounded-xl bg-slate-200 dark:bg-slate-700 font-extrabold">⬇️ JSON</button>
+                          ${(admin || ex.isQuickKeyOnly) ? `<button type="button" onclick="App.confirmDeleteCustomExam('${ex.id}')" class="px-2.5 py-2 rounded-xl bg-rose-100 text-rose-600 font-extrabold">🗑️</button>` : ''}
+                        </div>
                       </div>
-                      <div class="flex flex-wrap items-center gap-1.5 shrink-0">
-                        ${!ex.isQuickKeyOnly ? `<button type="button" onclick="Player.openFullExam(state.customExams.find(e=>e.id==='${ex.id}'))" class="px-3 py-2 rounded-xl bg-indigo-600 text-white font-black">▶ Prova Online</button>` : ''}
-                        <button type="button" onclick="Player.openBubbleSheet(state.customExams.find(e=>e.id==='${ex.id}'))" class="px-3 py-2 rounded-xl bg-emerald-600 text-white font-black">🔘 Cartão Bolhas</button>
-                        ${!ex.isQuickKeyOnly ? `<button type="button" onclick="ExamExporter.printBooklet(state.customExams.find(e=>e.id==='${ex.id}'))" class="px-2.5 py-2 rounded-xl bg-slate-200 dark:bg-slate-700 font-extrabold">🖨️ PDF</button>` : ''}
-                        <button type="button" onclick="ExamExporter.downloadJson(state.customExams.find(e=>e.id==='${ex.id}'))" class="px-2.5 py-2 rounded-xl bg-slate-200 dark:bg-slate-700 font-extrabold">⬇️ JSON</button>
-                        ${(admin || ex.isQuickKeyOnly) ? `<button type="button" onclick="App.deleteCustomExam('${ex.id}')" class="px-2.5 py-2 rounded-xl bg-rose-100 text-rose-600 font-extrabold">🗑️</button>` : ''}
-                      </div>
-                    </div>
-                  `).join('')}
+                    `;
+                  }).join('')}
                 </div>
               `}
             </div>
@@ -3408,7 +3818,7 @@ Retorne APENAS JSON: {"questions":[{"disciplineId":"${slot.defaultDiscId}","topi
 
       launchFullExamFromBank(roleId, openAsBubbles = false) {
         const exam = IBAMTheoryEngine.buildFullExamFromBank(roleId);
-        if (!exam || exam.questions.length === 0) { showToast('Importe questões (JSON) nas trilhas ou gere um simulado antes de iniciar.', 'warn'); return; }
+        if (!exam || exam.questions.length === 0) { showToast('Importe questões (JSON) nas trilhas ou cadastre um simulado antes de iniciar.', 'warn'); return; }
         if (openAsBubbles) Player.openBubbleSheet(exam, false);
         else Player.openFullExam(exam);
       },
@@ -3446,13 +3856,48 @@ Retorne APENAS JSON: {"questions":[{"disciplineId":"${slot.defaultDiscId}","topi
         Player.openQueue('simulado', pool, '🎯 Treino Rápido');
       },
 
-      // --- ABA 3: IMPORTAR APOSTILA ---
+      // --- ABA 3: IMPORTAR APOSTILA & QUESTÕES EM LOTE ---
       viewImportar() {
         const discs = getAllDisciplines(state.selectedRole || 'all');
         const draft = this.importDraft;
-        const admin = isAdminUser();
+        const summary = this.batchSummary;
+
         return `
           <div class="space-y-5 animate-fade-in">
+            ${summary && summary.length ? `
+              <div class="bg-emerald-50 dark:bg-emerald-950/35 border border-emerald-300 dark:border-emerald-800 rounded-3xl p-4 space-y-2 text-xs">
+                <div class="flex items-center justify-between">
+                  <p class="font-black text-emerald-800 dark:text-emerald-200">✅ Resumo da Importação de Questões por Trilha</p>
+                  <button type="button" onclick="App.batchSummary=null; App.render();" class="text-[11px] font-bold underline">Fechar</button>
+                </div>
+                <div class="space-y-1">
+                  ${summary.map((s) => `<p class="font-bold">• ${escHtml(s.title)}: <strong>+${s.importedCount}</strong> importada(s) (total: ${s.totalInTrail})</p>`).join('')}
+                </div>
+              </div>
+            ` : ''}
+
+            <!-- Importação em Lote de Questões JSON (Múltiplos .json ou Lote de Trilhas 1–63) -->
+            <div class="bg-white dark:bg-slate-900 rounded-3xl border border-emerald-200 dark:border-emerald-800/70 p-5 space-y-3 shadow-sm">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h2 class="font-black text-base">📦 Importar Questões JSON em Lote (Trilhas 1 a 63)</h2>
+                  <p class="text-xs text-slate-500">Selecione múltiplos arquivos (ex.: <code>trilha_01.json</code> ... <code>trilha_63.json</code>) ou cole um lote/array com <code>trilhaId</code>/<code>trilhaNumero</code>, objetivas e discursivas.</p>
+                </div>
+                <label class="px-4 py-2.5 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black cursor-pointer shadow">
+                  📂 Escolher Múltiplos .JSON
+                  <input type="file" accept=".json" multiple class="hidden" onchange="App.handleBatchTrailJsonFiles(this.files, '')" />
+                </label>
+              </div>
+              <textarea id="batch-trails-json-raw" name="batch-trails-json-raw" rows="4" placeholder='[{"trilhaNumero":1,"questoesObjetivas":[...],"questoesDiscursivas":[...]}]' class="w-full p-3 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-mono"></textarea>
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <label class="flex items-center gap-1.5 text-xs font-bold cursor-pointer">
+                  <input id="batch-json-append" type="checkbox" checked class="accent-emerald-600" />
+                  <span>Mesclar e deduplicar com questões já existentes na trilha</span>
+                </label>
+                <button type="button" onclick="App.runBatchTextareaImport()" class="px-4 py-2 rounded-xl bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 text-xs font-black">🚀 Processar Lote JSON</button>
+              </div>
+            </div>
+
             <div class="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 p-5 space-y-4">
               <h2 class="font-black text-lg">📥 Importar Apostila Teórica (.docx ou texto)</h2>
               <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
@@ -3467,7 +3912,7 @@ Retorne APENAS JSON: {"questions":[{"disciplineId":"${slot.defaultDiscId}","topi
               <div id="docx-dropzone" class="border-2 border-dashed border-indigo-300 dark:border-indigo-700 rounded-2xl p-6 text-center bg-indigo-50/40 dark:bg-indigo-950/20 cursor-pointer">
                 <input id="docx-input" name="docx-input" type="file" accept=".docx" multiple class="hidden" onchange="App.handleDocxFiles(this.files)" />
                 <p class="text-xs sm:text-sm font-black">📄 Clique ou arraste um ou mais arquivos .docx aqui</p>
-                <p class="text-[11px] text-slate-400 mt-1">Importa o conteúdo teórico limpo e preserva esquemas em texto com rolagem. Depois você pode adicionar questões via JSON dentro de cada trilha.</p>
+                <p class="text-[11px] text-slate-400 mt-1">Importa o conteúdo teórico limpo e preserva esquemas em texto com rolagem.</p>
               </div>
               <details class="rounded-2xl border border-slate-200 dark:border-slate-800 p-3">
                 <summary class="text-xs font-extrabold cursor-pointer">✍️ Ou colar texto manualmente</summary>
@@ -3477,14 +3922,12 @@ Retorne APENAS JSON: {"questions":[{"disciplineId":"${slot.defaultDiscId}","topi
                 </div>
               </details>
             </div>
+
             ${draft ? `
               <div class="bg-white dark:bg-slate-900 rounded-3xl border border-indigo-200 p-5 space-y-3">
                 <div class="flex flex-wrap justify-between items-center gap-2">
                   <p class="text-xs font-black text-emerald-600">✅ ${draft.trails.length} trilha(s) • ${draft.mappedSubtopics} unidade(s) extraídas</p>
-                  <div class="flex gap-2">
-                    <button type="button" onclick="App.commitImport(false)" class="px-4 py-2 rounded-xl bg-slate-900 text-white text-xs font-black">📖 Salvar Trilhas (Teoria)</button>
-                    ${admin ? `<button type="button" onclick="App.commitImport(true)" class="px-4 py-2 rounded-xl bg-indigo-600 text-white text-xs font-black">✨ Salvar + IA (5q)</button>` : ''}
-                  </div>
+                  <button type="button" onclick="App.commitImport()" class="px-4 py-2 rounded-xl bg-indigo-600 text-white text-xs font-black">📖 Salvar Trilhas (Teoria)</button>
                 </div>
                 <div id="import-progress" class="hidden text-xs font-extrabold text-indigo-600"></div>
                 <div class="space-y-2 max-h-72 overflow-y-auto">
@@ -3503,6 +3946,26 @@ Retorne APENAS JSON: {"questions":[{"disciplineId":"${slot.defaultDiscId}","topi
             ` : ''}
           </div>
         `;
+      },
+
+      runBatchTextareaImport() {
+        try {
+          const raw = (document.getElementById('batch-trails-json-raw')?.value || '').trim();
+          if (!raw) throw new Error('Cole um JSON em lote primeiro.');
+          const parsed = JSON.parse(raw);
+          const entries = this.extractQuestionsFromParsedPayload(parsed);
+          if (!entries.length) throw new Error('Nenhuma questão encontrada no JSON.');
+          const appendMode = !!document.getElementById('batch-json-append')?.checked;
+          const res = this.routeAndMergeBatchPayloads(entries, '', appendMode);
+          if (!res.summary.length) throw new Error('Nenhuma trilha (1–63) encontrada para rotear as questões.');
+          this.batchSummary = res.summary;
+          persistState(true, isAdminUser());
+          const totalImported = res.summary.reduce((a, b) => a + b.importedCount, 0);
+          showToast(`Lote processado: ${totalImported} questão(ões) em ${res.summary.length} trilha(s)!`, 'success');
+          this.render();
+        } catch (e) {
+          showToast('Erro no lote JSON: ' + e.message, 'error');
+        }
       },
 
       bindDropzone() {
@@ -3543,7 +4006,7 @@ Retorne APENAS JSON: {"questions":[{"disciplineId":"${slot.defaultDiscId}","topi
         if (txt) { this.importDraft = ApostilaParser.parse(txt, this.importDestDisc, this.importSplitLarge, false); this.render(); }
       },
 
-      async commitImport(useAI) {
+      async commitImport() {
         if (!this.importDraft) return;
         const chosen = this.importDraft.trails.filter((t) => t.selected);
         const progEl = document.getElementById('import-progress');
@@ -3552,12 +4015,7 @@ Retorne APENAS JSON: {"questions":[{"disciplineId":"${slot.defaultDiscId}","topi
         for (let i = 0; i < chosen.length; i++) {
           const t = { ...chosen[i] }; delete t.selected;
           if (progEl) progEl.textContent = `⏳ Salvando trilha ${i + 1} de ${chosen.length}: ${t.title}...`;
-          if (useAI && isAdminUser()) {
-            try { await IBAMTheoryEngine.upgradeTrailWithAI(t, false); }
-            catch (e) { t.questions = []; }
-          } else {
-            t.questions = [];
-          }
+          t.questions = [];
           state.trails.push(t);
         }
         this.importDraft = null;
@@ -3567,7 +4025,7 @@ Retorne APENAS JSON: {"questions":[{"disciplineId":"${slot.defaultDiscId}","topi
         this.setTab('trilhas');
       },
 
-      // --- EXCLUSÕES GRANULARES (UNIDADE / TRILHA / TODAS DA MATÉRIA / MATÉRIA) ---
+      // --- EXCLUSÕES GRANULARES ---
       confirmDeleteTrail(trailId) {
         const t = state.trails.find((x) => x.id === trailId);
         if (!t) return;
@@ -3726,10 +4184,10 @@ Retorne APENAS JSON: {"questions":[{"disciplineId":"${slot.defaultDiscId}","topi
         showToast(`${list.length} trilha(s) de "${d.short}" exportadas em JSON!`, 'success');
       },
 
+      // --- GERENCIADOR ADMIN (SEM GERAÇÃO DE SIMULADO POR IA) ---
       viewGerenciador() {
         if (!isAdminUser()) return '';
         const customExams = state.customExams || [];
-        const selBp = IBAM_EXAM_BLUEPRINTS[this.aiExamRole] || IBAM_EXAM_BLUEPRINTS.ag_adm;
         return `
           <div class="space-y-4 animate-fade-in">
             <div class="bg-gradient-to-r from-amber-500 to-orange-500 text-slate-950 rounded-3xl p-5 flex flex-wrap items-center justify-between gap-3">
@@ -3741,33 +4199,27 @@ Retorne APENAS JSON: {"questions":[{"disciplineId":"${slot.defaultDiscId}","topi
             </div>
             <div class="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 p-5 space-y-4">
               <div class="flex flex-wrap gap-1.5 bg-slate-100 dark:bg-slate-800 p-1 rounded-2xl w-fit">
-                <button type="button" onclick="App.mgrSubTab='ai_exam'; App.render();" class="px-3 py-1.5 rounded-xl text-xs font-extrabold ${this.mgrSubTab === 'ai_exam' ? 'bg-indigo-600 text-white' : 'text-slate-500'}">🤖 Gerar Simulado IA</button>
                 <button type="button" onclick="App.mgrSubTab='json_trails'; App.render();" class="px-3 py-1.5 rounded-xl text-xs font-extrabold ${this.mgrSubTab === 'json_trails' ? 'bg-indigo-600 text-white' : 'text-slate-500'}">📦 Trilhas JSON</button>
-                <button type="button" onclick="App.mgrSubTab='json_exams'; App.render();" class="px-3 py-1.5 rounded-xl text-xs font-extrabold ${this.mgrSubTab === 'json_exams' ? 'bg-indigo-600 text-white' : 'text-slate-500'}">🏆 Simulados JSON (${customExams.length})</button>
+                <button type="button" onclick="App.mgrSubTab='json_exams'; App.render();" class="px-3 py-1.5 rounded-xl text-xs font-extrabold ${this.mgrSubTab === 'json_exams' ? 'bg-indigo-600 text-white' : 'text-slate-500'}">🏆 Simulados JSON por Cargo (${customExams.length})</button>
               </div>
-              ${this.mgrSubTab === 'ai_exam' ? `
-                <div class="space-y-3">
-                  <select name="ai-exam-role" onchange="App.aiExamRole=this.value; App.render();" class="w-full px-3 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 text-xs font-bold">
-                    <option value="ag_adm" ${this.aiExamRole === 'ag_adm' ? 'selected' : ''}>🏢 Agente Administrativo (30 questões • 100 pts)</option>
-                    <option value="ace" ${this.aiExamRole === 'ace' ? 'selected' : ''}>🦟 Agente de Combate às Endemias — ACE (40 questões • 100 pts)</option>
-                  </select>
-                  <input id="ai-exam-focus" name="ai-exam-focus" placeholder="Temas prioritários opcionais (ex: LC 973/2023, Crase, Dengue)..." class="w-full px-3 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 text-xs" />
-                  <div id="ai-exam-status" class="hidden text-xs font-extrabold text-amber-600"></div>
-                  <button type="button" id="btn-run-ai-exam" onclick="App.runGenerateFullExamAI()" class="w-full py-3 rounded-2xl bg-indigo-600 text-white text-xs font-black">🚀 Gerar Simulado (${selBp.totalQuestions}q) via IA</button>
-                </div>
-              ` : ''}
               ${this.mgrSubTab === 'json_trails' ? `
                 <div class="space-y-3">
                   <textarea id="mgr-trails-json" name="mgr-trails-json" rows="7" placeholder="Cole o JSON de trilhas exportado da matéria ou avulso..." class="w-full p-3 rounded-2xl bg-slate-50 dark:bg-slate-800 text-xs font-mono"></textarea>
                   <button type="button" onclick="App.importTrailsFromJson()" class="px-4 py-2.5 rounded-xl bg-indigo-600 text-white text-xs font-black">✅ Importar / Atualizar Trilhas JSON</button>
                 </div>
-              ` : ''}
-              ${this.mgrSubTab === 'json_exams' ? `
+              ` : `
                 <div class="space-y-3">
-                  <textarea id="mgr-exams-json" name="mgr-exams-json" rows="7" placeholder="Cole o JSON do simulado..." class="w-full p-3 rounded-2xl bg-slate-50 dark:bg-slate-800 text-xs font-mono"></textarea>
+                  <div>
+                    <label for="mgr-exam-cargo" class="block text-xs font-black mb-1">Cargo Vinculado ao Simulado:</label>
+                    <select id="mgr-exam-cargo" name="mgr-exam-cargo" onchange="App.examImportRoleCode=this.value" class="w-full px-3 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-bold">
+                      <option value="AGENTE_ADMINISTRATIVO" ${this.examImportRoleCode === 'AGENTE_ADMINISTRATIVO' ? 'selected' : ''}>🏢 AGENTE_ADMINISTRATIVO</option>
+                      <option value="AGENTE_COMBATE_ENDEMIAS" ${this.examImportRoleCode === 'AGENTE_COMBATE_ENDEMIAS' ? 'selected' : ''}>🦟 AGENTE_COMBATE_ENDEMIAS</option>
+                    </select>
+                  </div>
+                  <textarea id="mgr-exams-json" name="mgr-exams-json" rows="7" placeholder='{"title":"Simulado IBAM","durationMin":180,"questions":[{"disciplineId":"portugues","weight":2,"enunciado":"...","opcoes":["A","B","C","D"],"respostaCorreta":0,"fundamentacao":"..."}]}' class="w-full p-3 rounded-2xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-mono"></textarea>
                   <button type="button" onclick="App.importExamFromJson()" class="px-4 py-2.5 rounded-xl bg-emerald-600 text-white text-xs font-black">🏆 Salvar Simulado JSON</button>
                 </div>
-              ` : ''}
+              `}
             </div>
           </div>
         `;
@@ -3788,7 +4240,7 @@ Retorne APENAS JSON: {"questions":[{"disciplineId":"${slot.defaultDiscId}","topi
               title: item.title,
               subtitle: item.subtitle || `${item.sections.length} unidade(s)`,
               readingMin: item.readingMin || 6,
-              origemIa: !!item.origemIa,
+              origemIa: false,
               isHighPriority: !!item.isHighPriority,
               sections: item.sections,
               questions: item.questions || []
@@ -3803,43 +4255,75 @@ Retorne APENAS JSON: {"questions":[{"disciplineId":"${slot.defaultDiscId}","topi
         } catch (e) { showToast('Erro no JSON: ' + e.message, 'error'); }
       },
 
-      async runGenerateFullExamAI() {
-        if (!isAdminUser() || this.aiExamBusy) return;
-        this.aiExamBusy = true;
-        const focusNotes = (document.getElementById('ai-exam-focus')?.value || '').trim();
-        const statusEl = document.getElementById('ai-exam-status');
-        if (statusEl) statusEl.classList.remove('hidden');
-        try {
-          const examObj = await IBAMTheoryEngine.generateFullExamWithAI(this.aiExamRole, focusNotes, (msg) => { if (statusEl) statusEl.textContent = msg; });
-          state.customExams.unshift(examObj);
-          persistState(true, true);
-          showToast('Simulado gerado!', 'success');
-        } catch (e) { showToast('Erro IA: ' + e.message, 'error'); }
-        finally { this.aiExamBusy = false; this.render(); }
-      },
-
       importExamFromJson() {
+        if (!isAdminUser()) { showToast('🔒 Apenas o Administrador pode importar simulados oficiais.', 'error'); return; }
         try {
-          const parsed = JSON.parse(document.getElementById('mgr-exams-json').value.trim());
+          const rawTxt = (document.getElementById('mgr-exams-json')?.value || '').trim();
+          if (!rawTxt) throw new Error('Cole o JSON do simulado.');
+          const parsed = JSON.parse(rawTxt);
+          const selRoleCode = normalizeRoleCode(document.getElementById('mgr-exam-cargo')?.value || this.examImportRoleCode);
+
           (Array.isArray(parsed) ? parsed : [parsed]).forEach((ex) => {
-            state.customExams.push({
-              id: ex.id || uid('exam_json'), roleId: ex.roleId || 'all', title: ex.title || 'Simulado JSON', durationMin: Number(ex.durationMin) || 180,
-              questions: (ex.questions || []).map((q, i) => ({ id: uid(`q_${i}`), tipo: 'multiple_choice', disciplineId: q.disciplineId || 'portugues', weight: Number(q.weight) || 2, topicoRef: q.topicoRef || `Q${i + 1}`, enunciado: q.enunciado, opcoes: q.opcoes || [], respostaCorreta: Number(q.respostaCorreta) || 0, fundamentacao: q.fundamentacao || '', dicaBanca: q.dicaBanca || '' }))
+            const explicitRole = normalizeRoleCode(ex.cargo || ex.roleCode || ex.roleId || selRoleCode);
+            const roleId = explicitRole === 'ace' ? 'ace' : 'ag_adm';
+            const roleCode = explicitRole === 'ace' ? 'AGENTE_COMBATE_ENDEMIAS' : 'AGENTE_ADMINISTRATIVO';
+            state.customExams.unshift({
+              id: ex.id || uid('exam_json'),
+              roleId,
+              roleCode,
+              title: ex.title || `Simulado JSON — ${roleCode}`,
+              durationMin: Number(ex.durationMin) || (roleId === 'ace' ? 210 : 180),
+              questions: (ex.questions || []).map((q, i) => ({
+                id: q.id || uid(`q_${i}`),
+                tipo: 'multiple_choice',
+                disciplineId: q.disciplineId || (roleId === 'ace' ? 'ace_especifico' : 'adm_publica'),
+                weight: Number(q.weight) || 2,
+                topicoRef: q.topicoRef || `Q${i + 1}`,
+                enunciado: q.enunciado,
+                opcoes: q.opcoes || [],
+                respostaCorreta: Number(q.respostaCorreta) || 0,
+                fundamentacao: q.fundamentacao || '',
+                dicaBanca: q.dicaBanca || ''
+              }))
             });
           });
-          persistState(true, isAdminUser());
-          showToast('Simulado salvo!', 'success');
+          persistState(true, true);
+          showToast('Simulado salvo por cargo!', 'success');
           this.render();
         } catch (e) { showToast('JSON inválido: ' + e.message, 'error'); }
       },
 
-      deleteCustomExam(examId) { state.customExams = state.customExams.filter((e) => e.id !== examId); persistState(true, isAdminUser()); this.render(); },
-      promptUpgradeAI(trailId) { this.runUpgradeAI(trailId); },
-      async runUpgradeAI(trailId) {
-        const t = state.trails.find((x) => x.id === trailId);
-        if (!t) return;
-        try { await IBAMTheoryEngine.upgradeTrailWithAI(t, false); persistState(true, isAdminUser()); showToast('Questões IBAM geradas!', 'success'); this.render(); }
-        catch (e) { showToast('Erro Gemini: ' + e.message, 'error'); }
+      confirmDeleteCustomExam(examId) {
+        const ex = (state.customExams || []).find((e) => e.id === examId);
+        if (!ex) return;
+        Modal.open(`
+          <div class="space-y-4">
+            <div class="flex items-center justify-between">
+              <h3 class="font-black text-base text-rose-600">🗑️ Excluir Simulado</h3>
+              <button type="button" onclick="Modal.close()" class="text-slate-400 font-bold">✕</button>
+            </div>
+            <p class="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+              Deseja excluir permanentemente o simulado <strong>"${escHtml(ex.title)}"</strong>?
+            </p>
+            <div class="flex gap-2">
+              <button type="button" onclick="App.deleteCustomExam('${ex.id}'); Modal.close();" class="flex-1 py-2.5 rounded-xl bg-rose-600 text-white text-xs font-black">Confirmar Exclusão</button>
+              <button type="button" onclick="Modal.close()" class="px-4 py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-bold">Cancelar</button>
+            </div>
+          </div>
+        `);
+      },
+
+      deleteCustomExam(examId) {
+        const ex = (state.customExams || []).find((e) => e.id === examId);
+        if (!ex) return;
+        if (!isAdminUser() && !ex.isQuickKeyOnly) {
+          showToast('🔒 Apenas o Administrador pode excluir simulados cadastrados.', 'error');
+          return;
+        }
+        state.customExams = state.customExams.filter((e) => e.id !== examId);
+        persistState(true, isAdminUser());
+        showToast('Simulado excluído.', 'info');
+        this.render();
       },
 
       openNewDisciplineModal() {
@@ -3856,7 +4340,7 @@ Retorne APENAS JSON: {"questions":[{"disciplineId":"${slot.defaultDiscId}","topi
         const short = (document.getElementById('nd-short')?.value || '').trim();
         if (!short) return;
         const id = uid('disc');
-        state.customDisciplines.push({ id, short, name: document.getElementById('nd-name')?.value || short, icon: '📘', roles: ['ag_adm', 'ace'] });
+        state.customDisciplines.push({ id, short, name: document.getElementById('nd-name')?.value || short, icon: '📘', bucket: 'base_40', roles: ['ag_adm', 'ace'] });
         this.importDestDisc = id; persistState(true, isAdminUser()); Modal.close(); this.render();
       },
 
@@ -3874,19 +4358,18 @@ Retorne APENAS JSON: {"questions":[{"disciplineId":"${slot.defaultDiscId}","topi
       },
 
       viewAjustes() {
-        const gKey = localStorage.getItem(LS_KEYS.GEMINI_KEY) || '';
-        const admin = isAdminUser();
+        const intensive = isIntensiveMode();
         return `
           <div class="space-y-4 animate-fade-in">
-            ${admin ? `
-              <div class="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 p-5 space-y-3">
-                <h3 class="font-black text-sm">✨ Chave API Gemini</h3>
-                <div class="flex gap-2">
-                  <input id="cfg-gemini-key" name="cfg-gemini-key" type="password" value="${escHtml(gKey)}" placeholder="AIzaSy..." class="flex-1 px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 text-xs font-mono" />
-                  <button type="button" onclick="localStorage.setItem(LS_KEYS.GEMINI_KEY, document.getElementById('cfg-gemini-key').value.trim()); showToast('Salva!', 'success');" class="px-4 py-2 rounded-xl bg-indigo-600 text-white text-xs font-extrabold">Salvar</button>
-                </div>
+            <div class="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 p-5 flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h3 class="font-black text-sm">🔥 Modo Intensivão (Reta Final até 21/02/2027)</h3>
+                <p class="text-xs text-slate-500">Prioriza 80/20 e lei seca, eleva meta diária (${getDailyTargetQuestions()} questões) e acelera o SRS sem apagar histórico ou marcações.</p>
               </div>
-            ` : ''}
+              <button type="button" onclick="App.toggleIntensiveMode()" class="px-4 py-2.5 rounded-xl text-xs font-black ${intensive ? 'bg-amber-500 text-slate-950' : 'bg-indigo-600 text-white'}">
+                ${intensive ? 'Ativado (Desativar)' : 'Desativado (Ativar)'}
+              </button>
+            </div>
 
             <div class="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 p-5 space-y-3">
               <h3 class="font-black text-sm">💾 Backup JSON, Instalador PWA &amp; Sessão</h3>
