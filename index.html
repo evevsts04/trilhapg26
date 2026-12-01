@@ -418,7 +418,7 @@
     };
 
     // =========================================================================
-    // 4. UTILITÁRIOS, ESTADO, PREVENÇÃO DE DUPLICATAS, FIRESTORE & INDEXEDDB
+    // 4. UTILITÁRIOS, ESTADO (80/20 + MODO INTENSIVO), FIRESTORE & INDEXEDDB
     // =========================================================================
     const LS_KEYS = {
       FB_CFG: 'trilhapg_ibam_firebase_config',
@@ -484,7 +484,6 @@
         trails: [],
         customDisciplines: [],
         customExams: [],
-        discursiveReviews: {},
         seedDeleted: true,
         selectedRole: 'all',
         modoIntensivo: false,
@@ -503,98 +502,6 @@
 
     let state = createEmptyState();
     let questionBankCache = [];
-
-    function extractTrailNumber(val) {
-      const s = String(val ?? '').trim();
-      if (!s) return null;
-      const mFile = s.match(/trilha[_\s-]*0*(\d{1,2})(?:[_\s-]*questoes[_\s-]*ibam)?/i);
-      if (mFile) {
-        const n = Number(mFile[1]);
-        if (n >= 1 && n <= 63) return n;
-      }
-      const mStart = s.match(/^0*(\d{1,2})\s*[\."'\-–—:)\]]/);
-      if (mStart) {
-        const n = Number(mStart[1]);
-        if (n >= 1 && n <= 63) return n;
-      }
-      const mNum = Number(s);
-      if (!Number.isNaN(mNum) && Number.isInteger(mNum) && mNum >= 1 && mNum <= 63) return mNum;
-      return null;
-    }
-
-    function getTrailCanonicalNum(trail) {
-      if (!trail) return null;
-      const fromTitle = extractTrailNumber(trail.title);
-      if (fromTitle !== null) return fromTitle;
-      const ord = Number(trail.order);
-      if (!Number.isNaN(ord) && ord >= 1 && ord <= 63 && Math.abs(ord - Math.round(ord)) < 0.001) {
-        return Math.round(ord);
-      }
-      return null;
-    }
-
-    function mergeTrailRecords(baseTrail, incomingTrail) {
-      const mergedQuestions = [...(baseTrail.questions || [])];
-      const seenQ = new Set(mergedQuestions.map((q) => `${q.tipo || ''}|${String(q.enunciado || '').trim().toLowerCase()}`));
-      (incomingTrail.questions || []).forEach((q) => {
-        const key = `${q.tipo || ''}|${String(q.enunciado || '').trim().toLowerCase()}`;
-        if (!seenQ.has(key)) {
-          seenQ.add(key);
-          mergedQuestions.push(q);
-        }
-      });
-
-      const baseSecs = Array.isArray(baseTrail.sections) ? baseTrail.sections : [];
-      const incSecs = Array.isArray(incomingTrail.sections) ? incomingTrail.sections : [];
-      const chosenSecs = baseSecs.length >= incSecs.length ? baseSecs : incSecs;
-
-      return {
-        ...baseTrail,
-        title: String(baseTrail.title || '').length >= String(incomingTrail.title || '').length ? baseTrail.title : incomingTrail.title,
-        subtitle: incomingTrail.subtitle || baseTrail.subtitle,
-        breadcrumb: incomingTrail.breadcrumb || baseTrail.breadcrumb,
-        order: baseTrail.order ?? incomingTrail.order,
-        isHighPriority: !!(baseTrail.isHighPriority || incomingTrail.isHighPriority),
-        isOfficialPublic: !!(baseTrail.isOfficialPublic || incomingTrail.isOfficialPublic),
-        sections: chosenSecs,
-        questions: mergedQuestions
-      };
-    }
-
-    function deduplicateTrailsList(trailsArr) {
-      if (!Array.isArray(trailsArr)) return [];
-      const byKey = new Map();
-
-      trailsArr.forEach((tr) => {
-        if (!tr || typeof tr !== 'object') return;
-        const num = getTrailCanonicalNum(tr);
-        const normTitle = String(tr.title || '')
-          .toLowerCase()
-          .normalize('NFD')
-          .replace(/[\u0300-\u036f]/g, '')
-          .replace(/[^a-z0-9]+/g, ' ')
-          .trim();
-
-        const key = num !== null
-          ? `num_${num}`
-          : (normTitle ? `title_${tr.disciplineId || ''}_${normTitle}` : `id_${tr.id || uid('tr')}`);
-
-        if (!byKey.has(key)) {
-          byKey.set(key, { ...tr });
-        } else {
-          const prev = byKey.get(key);
-          if (prev.id && tr.id && prev.id !== tr.id) {
-            if (state.progress?.[tr.id] && !state.progress?.[prev.id]) {
-              state.progress[prev.id] = state.progress[tr.id];
-            }
-            delete state.progress?.[tr.id];
-          }
-          byKey.set(key, mergeTrailRecords(prev, tr));
-        }
-      });
-
-      return Array.from(byKey.values()).sort((a, b) => (a.order || 0) - (b.order || 0));
-    }
 
     function isIntensiveMode() {
       return !!state?.modoIntensivo;
@@ -749,14 +656,12 @@
           ...base,
           ...saved,
           modoIntensivo: typeof saved.modoIntensivo === 'boolean' ? saved.modoIntensivo : false,
-          discursiveReviews: saved.discursiveReviews && typeof saved.discursiveReviews === 'object' ? saved.discursiveReviews : {},
           stats: { ...base.stats, ...(saved.stats || {}) },
           settings: { ...base.settings, ...(saved.settings || {}) },
           discStats: saved.discStats || {},
           customExams: Array.isArray(saved.customExams) ? saved.customExams : [],
           examHistory: Array.isArray(saved.examHistory) ? saved.examHistory : []
         };
-        state.trails = deduplicateTrailsList(state.trails);
       } else {
         state = createEmptyState();
       }
@@ -766,7 +671,6 @@
     let saveTimer = null;
     function persistState(syncCloud = true, markCatalogDirty = false) {
       state.updatedAt = Date.now();
-      state.trails = deduplicateTrailsList(state.trails);
       if (markCatalogDirty && isAdminUser()) {
         state.hasUnpublishedChanges = true;
       }
@@ -864,7 +768,6 @@
         if (!this.isSignedIn()) return false;
         try {
           setSyncLabel('⏳ Sincronizando...');
-          state.trails = deduplicateTrailsList(state.trails);
           const userRef = fbDb.collection('users').doc(currentUser.uid);
           const dadosRef = userRef.collection('ibam_dados');
           const trilhasCol = userRef.collection('ibam_trilhas');
@@ -885,7 +788,6 @@
               srs: state.srs || {},
               errors: state.errors || [],
               discStats: state.discStats || {},
-              discursiveReviews: state.discursiveReviews || {},
               examHistory: state.examHistory || [],
               activeExamDraft: state.activeExamDraft || null,
               stats: state.stats || {},
@@ -941,7 +843,7 @@
           const cloudUpdated = Math.max(meta.updatedAt || 0, res.updatedAt || 0);
 
           if (cloudUpdated >= (state.updatedAt || 0) || cloudTrails.length > 0) {
-            state.trails = deduplicateTrailsList(cloudTrails);
+            state.trails = cloudTrails.sort((a, b) => (a.order || 0) - (b.order || 0));
             if (Array.isArray(meta.customDisciplines)) state.customDisciplines = meta.customDisciplines;
             if (Array.isArray(meta.customExams)) state.customExams = meta.customExams;
             if (typeof meta.modoIntensivo === 'boolean') state.modoIntensivo = meta.modoIntensivo;
@@ -952,7 +854,6 @@
             if (res.srs) state.srs = res.srs;
             if (Array.isArray(res.errors)) state.errors = res.errors;
             if (res.discStats) state.discStats = res.discStats;
-            if (res.discursiveReviews && typeof res.discursiveReviews === 'object') state.discursiveReviews = res.discursiveReviews;
             if (Array.isArray(res.examHistory)) state.examHistory = res.examHistory;
             if (res.activeExamDraft !== undefined) state.activeExamDraft = res.activeExamDraft;
             if (res.stats) state.stats = { ...state.stats, ...res.stats };
@@ -974,7 +875,6 @@
         }
         try {
           setSyncLabel('⏳ Publicando catálogo...');
-          state.trails = deduplicateTrailsList(state.trails);
           const pubMetaRef = fbDb.collection('ibam_public_meta').doc('catalog');
           const pubTrailsCol = fbDb.collection('ibam_public_trilhas');
           const publicExams = (state.customExams || []).map((ex) => ({ ...ex, isOfficialPublic: true }));
@@ -1049,14 +949,15 @@
             }
           }
           if (!trailsSnap.empty) {
-            const incoming = [];
-            trailsSnap.forEach((doc) => incoming.push({ ...doc.data(), isOfficialPublic: true }));
-            const beforeLen = state.trails.length;
-            state.trails = deduplicateTrailsList([...state.trails, ...incoming]);
-            mergedCount += Math.max(0, state.trails.length - beforeLen);
+            trailsSnap.forEach((doc) => {
+              const pt = { ...doc.data(), isOfficialPublic: true };
+              const idx = state.trails.findIndex((x) => x.id === pt.id);
+              if (idx >= 0) state.trails[idx] = pt;
+              else { state.trails.push(pt); mergedCount++; }
+            });
+            state.trails.sort((a, b) => (a.order || 0) - (b.order || 0));
           }
           if (mergedCount > 0 || !trailsSnap.empty || metaSnap.exists) {
-            state.trails = deduplicateTrailsList(state.trails);
             rebuildQuestionBank();
             await LocalDB.set('app_state', state);
             if (!silent) showToast(`🌐 Catálogo oficial sincronizado (${state.trails.length} trilhas, ${state.customExams.length} simulados).`, 'success');
@@ -1082,7 +983,7 @@
           customDisciplines: [], customExams: [], seedDeleted: true, selectedRole: 'all', modoIntensivo: false, hasUnpublishedChanges: false, settings: state.settings, updatedAt: Date.now()
         }));
         await userRef.collection('ibam_dados').doc('resultados').set(sanitizeFirestoreData({
-          progress: {}, srs: {}, errors: [], discStats: {}, discursiveReviews: {}, examHistory: [], activeExamDraft: null, stats: state.stats, updatedAt: Date.now()
+          progress: {}, srs: {}, errors: [], discStats: {}, examHistory: [], activeExamDraft: null, stats: state.stats, updatedAt: Date.now()
         }));
       }
     };
@@ -1370,7 +1271,7 @@
     };
 
     // =========================================================================
-    // 9. PARSER FIEL DE APOSTILA IBAM (ESQUEMAS EM TEXTO PRESERVADOS SEM QUEBRA)
+    // 9. PARSER FIEL DE APOSTILA IBAM (1 TÓPICO DO EDITAL = 1 TRILHA INTEGRAL)
     // =========================================================================
     const ApostilaParser = {
       formatWordTable(tableEl) {
@@ -1391,14 +1292,13 @@
         const raw = String(line || '');
         const trimmed = raw.trim();
         if (!trimmed) return false;
-        if (/^(?:\+[-+]{3,}\+|[-=]{6,}|\[[-+]{3,}\])$/.test(trimmed)) return true;
+        if (/^(?:\+[-+]{3,}\+|[-=]{6,})$/.test(trimmed)) return true;
         if (/^\s*\|.*\|\s*$/.test(raw)) return true;
-        if (/^\s*(?:v|\^|\||\/|\\|↓|↑|→|←|⇒|➔|➜|═|─)+\s*$/i.test(trimmed)) return true;
-        if (/^\s*(?:v|\^|\||\/|\\|↓|↑|→|←)(?:\s+(?:v|\^|\||\/|\\|↓|↑|→|←))+\s*$/i.test(trimmed)) return true;
-        if (/^(?:ESQUEMA|DIAGRAMA|FLUXOGRAMA|MAPA\s+MENTAL|QUADRO\s+VISUAL)\b/i.test(trimmed)) return true;
-        if (/^\[\s*[A-ZÁÉÍÓÚÂÊÔÃÕÇ][^\]]{1,90}\s*\]\s*(?:[-–—>]+|\s{2,})\s*\[?\s*[A-ZÁÉÍÓÚÂÊÔÃÕÇ]/i.test(trimmed)) return true;
-        if (/(?:-->|==>|<--|<-{2,}|-{2,}>|={2,}>|│|┌|┐|└|┘|├|┤|┬|┴|┼)/.test(raw)) return true;
-        if (/\s{3,}(?:\*\s+|\[\s*[A-ZÁÉÍÓÚÂÊÔÃÕÇ]|\d+\.\s+[A-ZÁÉÍÓÚÂÊÔÃÕÇ]|[A-ZÁÉÍÓÚÂÊÔÃÕÇ][a-zà-ú]+\s*:)/.test(raw)) return true;
+        if (/^\s*(?:v|\^|\||\/|\\)\s*$/i.test(trimmed)) return true;
+        if (/^\s*(?:v|\^|\||\/|\\)(?:\s+(?:v|\^|\||\/|\\))+\s*$/i.test(trimmed)) return true;
+        if (/^ESQUEMA\s+VISUAL\b/i.test(trimmed)) return true;
+        if (/^\[\s*[A-ZÁÉÍÓÚÂÊÔÃÕÇ][^\]]{2,80}\s*\]\s+\[\s*[A-ZÁÉÍÓÚÂÊÔÃÕÇ]/.test(trimmed)) return true;
+        if (/\s{4,}(?:\*\s+|\[\s*[A-ZÁÉÍÓÚÂÊÔÃÕÇ]|\d+\.\s+[A-ZÁÉÍÓÚÂÊÔÃÕÇ])/.test(raw)) return true;
         return false;
       },
 
@@ -1407,13 +1307,13 @@
         const trimmed = raw.trim();
         if (!trimmed) return false;
         if (this.isAsciiDiagramLine(raw)) return true;
-        if (/^\s*\*\s+/.test(raw) && /\s{2,}/.test(raw)) return true;
-        if (/^\s{3,}/.test(raw) && !/^TRILHA\s+\d+\b/i.test(trimmed) && !/^M[ÓO]DULO\s+[IVX0-9]+\b/i.test(trimmed)) return true;
+        if (/^\s*\*\s+/.test(raw) && /\s{3,}/.test(raw)) return true;
+        if (/^\s{4,}/.test(raw) && !/^(?:\d+\.)+\s+/.test(trimmed) && !/^TRILHA\s+\d+\b/i.test(trimmed) && !/^M[ÓO]DULO\s+[IVX0-9]+\b/i.test(trimmed)) return true;
         return false;
       },
 
       formatAsciiDiagramBlock(linesArr) {
-        const cleaned = linesArr.map((l) => String(l || '').replace(/\r/g, '').replace(/\t/g, '    '));
+        const cleaned = linesArr.map((l) => String(l || '').replace(/\r/g, ''));
         return `<pre class="ibam-ascii-diagram">${escHtml(cleaned.join('\n'))}</pre>`;
       },
 
@@ -1486,14 +1386,13 @@
 
         const flushAscii = () => {
           if (!asciiBuf.length) return;
-          const rawDiagram = asciiBuf.join('\n').replace(/\t/g, '    ');
+          const rawDiagram = asciiBuf.join('\n');
           const compactText = rawDiagram.replace(/\s+/g, ' ').trim();
           if (compactText) {
             items.push({
               kind: 'diagram',
               tag: 'pre',
               text: compactText,
-              rawBlockText: rawDiagram,
               html: this.formatAsciiDiagramBlock(asciiBuf)
             });
           }
@@ -1511,14 +1410,13 @@
 
           if (tag === 'pre') {
             flushAscii();
-            const rawPre = (el.textContent || '').replace(/\r/g, '').replace(/\t/g, '    ').replace(/\n+$/, '');
+            const rawPre = (el.textContent || '').replace(/\r/g, '').replace(/\n+$/, '');
             const compactPre = rawPre.replace(/\s+/g, ' ').trim();
             if (compactPre) {
               items.push({
                 kind: 'diagram',
                 tag: 'pre',
                 text: compactPre,
-                rawBlockText: rawPre,
                 html: `<pre class="ibam-ascii-diagram">${escHtml(rawPre)}</pre>`
               });
             }
@@ -1534,12 +1432,9 @@
             return;
           }
 
-          const rawLine = (el.textContent || '').replace(/\u00a0/g, ' ').replace(/\t/g, '    ').replace(/\r/g, '');
+          const rawLine = (el.textContent || '').replace(/\u00a0/g, ' ').replace(/\r/g, '');
           const trimmedLine = rawLine.trim();
-          if (!trimmedLine) {
-            if (asciiBuf.length > 0) asciiBuf.push('');
-            return;
-          }
+          if (!trimmedLine) return;
 
           if (this.isAsciiDiagramLine(rawLine)) {
             asciiBuf.push(rawLine);
@@ -1561,7 +1456,8 @@
       },
 
       extractTrilhaOrderNum(titleStr) {
-        return extractTrailNumber(titleStr);
+        const m = String(titleStr || '').match(/TRILHA\s+0*(\d+)/i);
+        return m ? Number(m[1]) : null;
       },
 
       parse(input, disciplineId, splitLargeTopics = false, isHtml = false) {
@@ -1576,14 +1472,13 @@
               let asciiBuf = [];
               const flushAscii = () => {
                 if (!asciiBuf.length) return;
-                const rawDiagram = asciiBuf.join('\n').replace(/\t/g, '    ');
+                const rawDiagram = asciiBuf.join('\n');
                 const compact = rawDiagram.replace(/\s+/g, ' ').trim();
                 if (compact) {
                   out.push({
                     kind: 'diagram',
                     tag: 'pre',
                     text: compact,
-                    rawBlockText: rawDiagram,
                     html: this.formatAsciiDiagramBlock(asciiBuf)
                   });
                 }
@@ -1591,12 +1486,9 @@
               };
 
               rawLines.forEach((raw) => {
-                const norm = String(raw || '').replace(/\u00a0/g, ' ').replace(/\t/g, '    ');
+                const norm = String(raw || '').replace(/\u00a0/g, ' ');
                 const trimmed = norm.trim();
-                if (!trimmed) {
-                  if (asciiBuf.length > 0) asciiBuf.push('');
-                  return;
-                }
+                if (!trimmed) return;
                 if (this.isAsciiDiagramLine(norm)) {
                   asciiBuf.push(norm);
                 } else if (asciiBuf.length > 0 && this.isAsciiContinuationLine(norm)) {
@@ -1686,7 +1578,7 @@
           }
 
           ensureSection(curTrail ? curTrail.title : 'Conteúdo');
-          curSection.rawParts.push(it.rawBlockText || line);
+          curSection.rawParts.push(line);
           curSection.htmlParts.push(it.html);
         }
 
@@ -1748,7 +1640,7 @@
         return {
           totalSubtopics,
           mappedSubtopics: finalTrails.reduce((sum, t) => sum + t.sections.length, 0),
-          trails: deduplicateTrailsList(finalTrails)
+          trails: finalTrails
         };
       }
     };
@@ -1807,7 +1699,7 @@
       }
     };
     // =========================================================================
-    // 11. PLAYER (LEITURA + MARCAÇÃO MANUAL + DISCURSIVAS 1-5 + SIMULADOS)
+    // 11. PLAYER (LEITURA + MARCAÇÃO MANUAL + QUIZ / DISCURSIVAS / SIMULADOS)
     // =========================================================================
     const Player = {
       mode: 'read',
@@ -1843,36 +1735,14 @@
       },
 
       ensureDiscursiveRecord(qId) {
-        if (!state.discursiveReviews) state.discursiveReviews = {};
         if (!this.discursiveState[qId]) {
-          const saved = state.discursiveReviews[qId];
-          this.discursiveState[qId] = saved
-            ? {
-                stage: saved.completed ? 'evaluated' : (saved.stage || 'choice'),
-                draftText: saved.draftText || '',
-                score: saved.score ? Number(saved.score) : null,
-                completed: !!saved.completed
-              }
-            : {
-                stage: 'choice',
-                draftText: '',
-                score: null,
-                completed: false
-              };
+          this.discursiveState[qId] = {
+            stage: 'choice',
+            draftText: '',
+            completed: false
+          };
         }
         return this.discursiveState[qId];
-      },
-
-      syncDiscursiveReviewToState(qId, rec) {
-        if (!state.discursiveReviews) state.discursiveReviews = {};
-        state.discursiveReviews[qId] = {
-          stage: rec.stage || 'choice',
-          draftText: rec.draftText || '',
-          score: rec.score ? Number(rec.score) : null,
-          completed: !!rec.completed,
-          updatedAt: todayISO(0)
-        };
-        persistState(true);
       },
 
       setDiscursiveStage(qId, stage) {
@@ -1881,35 +1751,12 @@
         if (ta) rec.draftText = ta.value;
         rec.stage = stage;
         if (stage === 'evaluated') rec.completed = true;
-        this.syncDiscursiveReviewToState(qId, rec);
         this.renderQuestion();
       },
 
       saveDiscursiveDraftText(qId, val) {
         const rec = this.ensureDiscursiveRecord(qId);
         rec.draftText = val;
-        if (!state.discursiveReviews) state.discursiveReviews = {};
-        state.discursiveReviews[qId] = {
-          stage: rec.stage || 'writing',
-          draftText: rec.draftText,
-          score: rec.score ? Number(rec.score) : null,
-          completed: !!rec.completed,
-          updatedAt: todayISO(0)
-        };
-        LocalDB.set('app_state', state);
-      },
-
-      rateDiscursiveAlignment(qId, scoreVal) {
-        const num = Math.max(1, Math.min(5, Number(scoreVal) || 1));
-        const rec = this.ensureDiscursiveRecord(qId);
-        const ta = document.getElementById(`disc-textarea-${qId}`);
-        if (ta) rec.draftText = ta.value;
-        rec.score = num;
-        rec.completed = true;
-        rec.stage = 'evaluated';
-        this.syncDiscursiveReviewToState(qId, rec);
-        showToast(`Alinhamento avaliado: nota ${num}/5 (questão marcada como revisada/concluída).`, 'success');
-        this.renderQuestion();
       },
 
       toggleDiscursiveCompleted(qId) {
@@ -1918,7 +1765,6 @@
         if (ta) rec.draftText = ta.value;
         rec.completed = !rec.completed;
         if (rec.completed) rec.stage = 'evaluated';
-        this.syncDiscursiveReviewToState(qId, rec);
         showToast(rec.completed ? 'Questão discursiva marcada como revisada/concluída!' : 'Marcação de concluída removida.', 'info');
         this.renderQuestion();
       },
@@ -2488,13 +2334,6 @@
         const rec = this.ensureDiscursiveRecord(q.id);
         const keyText = this.getDiscursiveAnswerKey(q);
         const showKey = rec.stage === 'writing' ? false : (rec.stage === 'evaluated' || rec.completed);
-        const scoreLabels = {
-          1: '1 — Baixo alinhamento',
-          2: '2 — Parcial',
-          3: '3 — Mediano',
-          4: '4 — Bom alinhamento',
-          5: '5 — Alinhamento pleno'
-        };
 
         return `
           <div class="space-y-4">
@@ -2502,10 +2341,7 @@
               <span class="px-3 py-1 rounded-xl bg-amber-100 dark:bg-amber-950/60 text-amber-900 dark:text-amber-200 text-xs font-black">
                 ✍️ Questão Discursiva — Responder no Caderno
               </span>
-              <div class="flex items-center gap-1.5">
-                ${rec.score ? `<span class="px-2.5 py-1 rounded-xl bg-indigo-100 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 text-[11px] font-black">Nota: ${rec.score}/5</span>` : ''}
-                ${rec.completed ? '<span class="px-2.5 py-1 rounded-xl bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 text-[11px] font-black">✓ Revisada / Concluída</span>' : ''}
-              </div>
+              ${rec.completed ? '<span class="px-2.5 py-1 rounded-xl bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 text-[11px] font-black">✓ Revisada / Concluída</span>' : ''}
             </div>
 
             ${rec.stage === 'choice' && !rec.completed ? `
@@ -2525,7 +2361,7 @@
               <div class="space-y-3">
                 <textarea id="disc-textarea-${q.id}" oninput="Player.saveDiscursiveDraftText('${q.id}', this.value)" rows="5" placeholder="Escreva sua resposta discursiva aqui..." class="w-full p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs sm:text-sm leading-relaxed">${escHtml(rec.draftText || '')}</textarea>
                 <div class="flex flex-wrap gap-2">
-                  <button type="button" onclick="Player.setDiscursiveStage('${q.id}', 'evaluated')" class="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black">🔍 Ver Padrão de Resposta &amp; Avaliar (1–5)</button>
+                  <button type="button" onclick="Player.setDiscursiveStage('${q.id}', 'evaluated')" class="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black">🔍 Ver Padrão de Resposta &amp; Avaliar</button>
                   <button type="button" onclick="Player.setDiscursiveStage('${q.id}', 'notebook_later')" class="px-3.5 py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-extrabold">📓 Deixar no caderno</button>
                   <button type="button" onclick="Player.next()" class="px-3.5 py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-extrabold">Avançar →</button>
                 </div>
@@ -2558,28 +2394,6 @@
                   ${keyText ? escHtml(keyText) : 'Sem padrão de resposta cadastrado nesta questão.'}
                 </div>
                 ${q.dicaBanca ? `<p class="text-xs font-bold text-amber-800 dark:text-amber-300">💡 Bizu IBAM: ${escHtml(q.dicaBanca)}</p>` : ''}
-
-                <!-- NOTA DE 1 A 5 CONFORME ALINHAMENTO COM A EXPECTATIVA -->
-                <div class="p-3 rounded-2xl bg-white/90 dark:bg-slate-900/90 border border-emerald-200/80 dark:border-emerald-800/70 space-y-2">
-                  <div class="flex items-center justify-between text-xs">
-                    <span class="font-black text-slate-700 dark:text-slate-200">Nota de alinhamento (1 a 5):</span>
-                    <span class="text-[11px] font-bold text-slate-500">${rec.score ? scoreLabels[rec.score] : 'Selecione de 1 a 5'}</span>
-                  </div>
-                  <div class="grid grid-cols-5 gap-1.5">
-                    ${[1, 2, 3, 4, 5].map((n) => {
-                      const active = Number(rec.score) === n;
-                      return `
-                        <button type="button" onclick="Player.rateDiscursiveAlignment('${q.id}', ${n})"
-                          class="py-2 rounded-xl text-xs font-black border transition ${active
-                            ? 'bg-indigo-600 text-white border-indigo-600 shadow-sm'
-                            : 'bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700 hover:border-indigo-500'}">
-                          ${n}
-                        </button>
-                      `;
-                    }).join('')}
-                  </div>
-                </div>
-
                 <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
                   <button type="button" onclick="Player.toggleDiscursiveCompleted('${q.id}')" class="px-4 py-2.5 rounded-xl text-xs font-black ${rec.completed ? 'bg-emerald-600 text-white' : 'bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900'}">
                     ${rec.completed ? '✓ Revisada / Concluída' : 'Marcar como revisada / concluída'}
@@ -2813,6 +2627,7 @@
               </div>
             </div>
 
+            <!-- RELATÓRIO DE DIAGNÓSTICO E ONDE REVISAR -->
             <div class="bg-white dark:bg-slate-900 rounded-3xl border border-indigo-200 dark:border-indigo-800/80 p-5 space-y-4 shadow-sm">
               <div class="flex flex-wrap items-center justify-between gap-2">
                 <div>
@@ -2927,17 +2742,13 @@
           ? this.objectiveTotal
           : this.questions.filter((q) => !this.isDiscursiveQuestion(q)).length;
         const pct = objTotal ? Math.round((this.hits / objTotal) * 100) : 100;
-        const discList = this.questions.filter((q) => this.isDiscursiveQuestion(q));
-        const discReviewed = discList.filter((q) => !!(this.discursiveState[q.id]?.completed || state.discursiveReviews?.[q.id]?.completed)).length;
-        const discScores = discList
-          .map((q) => Number(this.discursiveState[q.id]?.score || state.discursiveReviews?.[q.id]?.score || 0))
-          .filter((n) => n >= 1 && n <= 5);
-        const avgDiscScore = discScores.length ? (discScores.reduce((a, b) => a + b, 0) / discScores.length).toFixed(1) : null;
+        const discReviewed = this.questions.filter((q) => this.isDiscursiveQuestion(q) && this.discursiveState[q.id]?.completed).length;
+        const discTotal = this.questions.filter((q) => this.isDiscursiveQuestion(q)).length;
 
         let masteredNow = false;
         if (this.mode === 'trail_quiz' && this.trail?.id) {
           const prev = state.progress[this.trail.id] || { mastered: false, bestScore: 0, readSections: {} };
-          masteredNow = objTotal > 0 ? pct === 100 : (discList.length > 0 ? discReviewed === discList.length : true);
+          masteredNow = objTotal > 0 ? pct === 100 : (discTotal > 0 ? discReviewed === discTotal : true);
           state.progress[this.trail.id] = { ...prev, mastered: prev.mastered || masteredNow, bestScore: Math.max(prev.bestScore || 0, pct), updatedAt: todayISO(0) };
           if (masteredNow) { this.addXP(50); SRSEngine.enqueueTrail(this.trail); }
           persistState(true);
@@ -2947,7 +2758,7 @@
             <div class="text-5xl">${pct === 100 ? '🏆' : pct >= 70 ? '💪' : '📚'}</div>
             <h2 class="font-black text-2xl">${objTotal > 0 ? `${pct}% de Acerto (Objetivas)` : 'Sessão Concluída'}</h2>
             ${objTotal > 0 ? `<p class="text-xs font-bold text-slate-500">${this.hits} de ${objTotal} objetivas corretas</p>` : ''}
-            ${discList.length > 0 ? `<p class="text-xs font-bold text-amber-700 dark:text-amber-300">✍️ Discursivas revisadas/concluídas: ${discReviewed} de ${discList.length}${avgDiscScore ? ` • Média alinhamento: ${avgDiscScore}/5` : ''}</p>` : ''}
+            ${discTotal > 0 ? `<p class="text-xs font-bold text-amber-700 dark:text-amber-300">✍️ Discursivas revisadas/concluídas: ${discReviewed} de ${discTotal}</p>` : ''}
             ${this.mode === 'trail_quiz' ? (masteredNow
               ? '<div class="p-3 rounded-2xl bg-emerald-50 text-emerald-700 text-xs font-extrabold">✅ Trilha 100% Dominada! (+50 XP)</div>'
               : '<div class="p-3 rounded-2xl bg-amber-50 text-amber-800 text-xs font-extrabold">🔒 Acerte 100% das objetivas para concluir o quiz desta trilha.</div>') : ''}
@@ -2995,7 +2806,7 @@
     });
 
     // =========================================================================
-    // 12. CONTROLADOR PRINCIPAL (80/20, MODO INTENSIVO, LOTE 1-63 & EVOLUÇÃO)
+    // 12. CONTROLADOR PRINCIPAL (80/20, MODO INTENSIVO, LOTE JSON & EVOLUÇÃO)
     // =========================================================================
     const App = {
       tab: 'trilhas',
@@ -3306,6 +3117,7 @@
         `;
       },
 
+      // --- ABA DEDICADA: DASHBOARD DE EVOLUÇÃO ---
       viewEvolucao() {
         const currentRole = state.selectedRole || 'all';
         const discs = getAllDisciplines(currentRole);
@@ -3545,7 +3357,7 @@
             </div>
             <div class="p-3 rounded-2xl bg-indigo-50/70 dark:bg-indigo-950/40 border border-indigo-200/70 dark:border-indigo-800/70 text-xs">
               <p class="font-black text-indigo-700 dark:text-indigo-300 truncate">${escHtml(t.title)}</p>
-              <p class="text-[11px] text-slate-500 mt-0.5">Questões atuais nesta trilha: <strong>${currentCount}</strong> • Suporta vários .json (<code>trilha_01_questoes_ibam</code> ... <code>trilha_63_questoes_ibam</code>) e trilhas 1..63.</p>
+              <p class="text-[11px] text-slate-500 mt-0.5">Questões atuais nesta trilha: <strong>${currentCount}</strong> • Suporta 1 ou vários .json (trilha_01.json ... trilha_63.json) e lote de trilhas.</p>
             </div>
             <div class="space-y-2.5">
               <div class="flex flex-wrap items-center justify-between gap-2">
@@ -3558,16 +3370,16 @@
               <textarea id="tq-json-raw" name="tq-json-raw" rows="7" placeholder='Cole o JSON da trilha ou um lote de trilhas/questões...' class="w-full p-3 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-mono"></textarea>
               <div class="flex items-center gap-4 text-xs font-bold">
                 <label class="flex items-center gap-1.5 cursor-pointer">
-                  <input type="radio" name="tq-mode" value="append" checked class="accent-indigo-600" />
-                  <span>Mesclar e deduplicar na trilha</span>
+                  <input type="radio" name="tq-mode" value="replace" checked class="accent-indigo-600" />
+                  <span>Substituir questões da trilha</span>
                 </label>
                 <label class="flex items-center gap-1.5 cursor-pointer">
-                  <input type="radio" name="tq-mode" value="replace" class="accent-indigo-600" />
-                  <span>Substituir questões da trilha</span>
+                  <input type="radio" name="tq-mode" value="append" class="accent-indigo-600" />
+                  <span>Adicionar às existentes (deduplicando)</span>
                 </label>
               </div>
             </div>
-            <button type="button" onclick="App.saveTrailQuestionsFromJson('${t.id}')" class="w-full py-3 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black shadow">✅ Salvar / Juntar na Trilha</button>
+            <button type="button" onclick="App.saveTrailQuestionsFromJson('${t.id}')" class="w-full py-3 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black shadow">✅ Salvar / Rotear Questões</button>
           </div>
         `);
       },
@@ -3578,15 +3390,15 @@
           const exactId = state.trails.find((tr) => String(tr.id) === s);
           if (exactId) return exactId;
 
-          const num = extractTrailNumber(s);
-          if (num !== null && num >= 1 && num <= 63) {
-            const matches = state.trails.filter((tr) => getTrailCanonicalNum(tr) === num);
-            if (matches.length > 0) {
-              if (fallbackTrailId) {
-                const sameAsFallback = matches.find((m) => m.id === fallbackTrailId);
-                if (sameAsFallback) return sameAsFallback;
-              }
-              return matches[0];
+          const mNum = s.match(/trilha[_\s-]*0*(\d{1,2})\b/i) || s.match(/^0*(\d{1,2})\b/);
+          if (mNum) {
+            const num = Number(mNum[1]);
+            if (num >= 1 && num <= 63) {
+              const byNum = state.trails.find((tr) => {
+                const orderNum = ApostilaParser.extractTrilhaOrderNum(tr.title);
+                return orderNum === num || Number(tr.order) === num;
+              });
+              if (byNum) return byNum;
             }
           }
         }
@@ -3651,28 +3463,28 @@
         if (Array.isArray(parsed)) {
           parsed.forEach((entry) => {
             if (entry && typeof entry === 'object' && (Array.isArray(entry.questions) || Array.isArray(entry.questoesObjetivas) || Array.isArray(entry.questoesDiscursivas))) {
-              const hint = entry.trilhaId || entry.trailId || entry.trilhaNumero || entry.numero || entry.trilha || entry.title || '';
+              const hint = entry.trilhaId || entry.trailId || entry.trilhaNumero || entry.numero || entry.title || '';
               const subList = [
                 ...(Array.isArray(entry.questoesObjetivas) ? entry.questoesObjetivas.map((x) => ({ ...x, tipo: x.tipo || 'objetiva' })) : []),
                 ...(Array.isArray(entry.questoesDiscursivas) ? entry.questoesDiscursivas.map((x) => ({ ...x, tipo: 'discursiva' })) : []),
                 ...(Array.isArray(entry.questions) ? entry.questions : [])
               ];
-              subList.forEach((q) => items.push({ q, hint: q.trilhaId || q.trailId || q.trilhaNumero || q.numero || q.trilha || hint }));
+              subList.forEach((q) => items.push({ q, hint }));
             } else {
-              const hint = entry?.trilhaId || entry?.trailId || entry?.trilhaNumero || entry?.numero || entry?.trilha || '';
+              const hint = entry?.trilhaId || entry?.trailId || entry?.trilhaNumero || entry?.trilha || '';
               items.push({ q: entry, hint });
             }
           });
         } else if (parsed && typeof parsed === 'object') {
-          const hint = parsed.trilhaId || parsed.trailId || parsed.trilhaNumero || parsed.numero || parsed.trilha || parsed.title || '';
+          const hint = parsed.trilhaId || parsed.trailId || parsed.trilhaNumero || parsed.numero || parsed.title || '';
           if (Array.isArray(parsed.questoesObjetivas)) {
-            parsed.questoesObjetivas.forEach((q) => items.push({ q: { ...q, tipo: q.tipo || 'objetiva' }, hint: q.trilhaId || q.trailId || q.trilhaNumero || q.numero || q.trilha || hint }));
+            parsed.questoesObjetivas.forEach((q) => items.push({ q: { ...q, tipo: q.tipo || 'objetiva' }, hint: q.trilhaId || q.trailId || q.trilhaNumero || hint }));
           }
           if (Array.isArray(parsed.questoesDiscursivas)) {
-            parsed.questoesDiscursivas.forEach((q) => items.push({ q: { ...q, tipo: 'discursiva' }, hint: q.trilhaId || q.trailId || q.trilhaNumero || q.numero || q.trilha || hint }));
+            parsed.questoesDiscursivas.forEach((q) => items.push({ q: { ...q, tipo: 'discursiva' }, hint: q.trilhaId || q.trailId || q.trilhaNumero || hint }));
           }
           if (Array.isArray(parsed.questions)) {
-            parsed.questions.forEach((q) => items.push({ q, hint: q.trilhaId || q.trailId || q.trilhaNumero || q.numero || q.trilha || hint }));
+            parsed.questions.forEach((q) => items.push({ q, hint: q.trilhaId || q.trailId || q.trilhaNumero || hint }));
           }
           if (Array.isArray(parsed.lote)) {
             parsed.lote.forEach((sub) => {
@@ -3683,8 +3495,7 @@
         return items;
       },
 
-      routeAndMergeBatchPayloads(entriesWithHints, defaultTrailId = '', appendMode = true) {
-        state.trails = deduplicateTrailsList(state.trails);
+      routeAndMergeBatchPayloads(entriesWithHints, defaultTrailId = '', appendMode = false) {
         const grouped = new Map();
         const unmatched = [];
 
@@ -3742,16 +3553,15 @@
           }
           if (!allEntries.length) throw new Error('Nenhuma questão encontrada nos arquivos selecionados.');
 
-          const radioChecked = document.querySelector('input[name="tq-mode"]:checked')?.value;
-          const appendMode = radioChecked ? radioChecked === 'append' : true;
+          const appendMode = document.querySelector('input[name="tq-mode"]:checked')?.value === 'append';
           const res = this.routeAndMergeBatchPayloads(allEntries, defaultTrailId, appendMode);
-          if (!res.summary.length) throw new Error('Nenhuma trilha correspondente (1 a 63) encontrada para juntar as questões.');
+          if (!res.summary.length) throw new Error('Nenhuma trilha correspondente encontrada para rotear as questões.');
 
           this.batchSummary = res.summary;
           persistState(true, isAdminUser());
           Modal.close();
           const totalImported = res.summary.reduce((a, b) => a + b.importedCount, 0);
-          showToast(`Juntadas ${totalImported} questão(ões) em ${res.summary.length} trilha(s)!`, 'success');
+          showToast(`Importadas ${totalImported} questão(ões) em ${res.summary.length} trilha(s)!`, 'success');
           this.render();
         } catch (e) {
           showToast('Erro na importação em lote: ' + e.message, 'error');
@@ -3800,9 +3610,9 @@
           const entries = this.extractQuestionsFromParsedPayload(parsed);
           if (!entries.length) throw new Error('JSON sem questões reconhecíveis.');
 
-          const mode = document.querySelector('input[name="tq-mode"]:checked')?.value || 'append';
+          const mode = document.querySelector('input[name="tq-mode"]:checked')?.value || 'replace';
           const res = this.routeAndMergeBatchPayloads(entries, trailId, mode === 'append');
-          if (!res.summary.length) throw new Error('Nenhuma trilha encontrada para juntar as questões.');
+          if (!res.summary.length) throw new Error('Nenhuma trilha encontrada para vincular as questões.');
 
           this.batchSummary = res.summary;
           persistState(true, isAdminUser());
@@ -4041,7 +3851,7 @@
         Player.openQueue('simulado', pool, '🎯 Treino Rápido');
       },
 
-      // --- ABA 3: IMPORTAR APOSTILA & QUESTÕES EM LOTE (TRILHAS 1 A 63) ---
+      // --- ABA 3: IMPORTAR APOSTILA & QUESTÕES EM LOTE ---
       viewImportar() {
         const discs = getAllDisciplines(state.selectedRole || 'all');
         const draft = this.importDraft;
@@ -4056,7 +3866,7 @@
                   <button type="button" onclick="App.batchSummary=null; App.render();" class="text-[11px] font-bold underline">Fechar</button>
                 </div>
                 <div class="space-y-1">
-                  ${summary.map((s) => `<p class="font-bold">• ${escHtml(s.title)}: <strong>+${s.importedCount}</strong> juntada(s) (total: ${s.totalInTrail})</p>`).join('')}
+                  ${summary.map((s) => `<p class="font-bold">• ${escHtml(s.title)}: <strong>+${s.importedCount}</strong> importada(s) (total: ${s.totalInTrail})</p>`).join('')}
                 </div>
               </div>
             ` : ''}
@@ -4064,8 +3874,8 @@
             <div class="bg-white dark:bg-slate-900 rounded-3xl border border-emerald-200 dark:border-emerald-800/70 p-5 space-y-3 shadow-sm">
               <div class="flex flex-wrap items-center justify-between gap-2">
                 <div>
-                  <h2 class="font-black text-base">📦 Juntar Questões JSON em Lote (Trilhas 1 a 63)</h2>
-                  <p class="text-xs text-slate-500">Selecione vários arquivos (ex.: <code>trilha_01_questoes_ibam.json</code> ... <code>trilha_63_questoes_ibam.json</code>) ou cole um lote/array de trilhas 1..63.</p>
+                  <h2 class="font-black text-base">📦 Importar Questões JSON em Lote (Trilhas 1 a 63)</h2>
+                  <p class="text-xs text-slate-500">Selecione múltiplos arquivos (ex.: <code>trilha_01.json</code> ... <code>trilha_63.json</code>) ou cole um lote/array com <code>trilhaId</code>/<code>trilhaNumero</code>, objetivas e discursivas.</p>
                 </div>
                 <label class="px-4 py-2.5 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black cursor-pointer shadow">
                   📂 Escolher Múltiplos .JSON
@@ -4078,7 +3888,7 @@
                   <input id="batch-json-append" type="checkbox" checked class="accent-emerald-600" />
                   <span>Mesclar e deduplicar com questões já existentes na trilha</span>
                 </label>
-                <button type="button" onclick="App.runBatchTextareaImport()" class="px-4 py-2 rounded-xl bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 text-xs font-black">🚀 Juntar Lote JSON</button>
+                <button type="button" onclick="App.runBatchTextareaImport()" class="px-4 py-2 rounded-xl bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 text-xs font-black">🚀 Processar Lote JSON</button>
               </div>
             </div>
 
@@ -4141,11 +3951,11 @@
           if (!entries.length) throw new Error('Nenhuma questão encontrada no JSON.');
           const appendMode = !!document.getElementById('batch-json-append')?.checked;
           const res = this.routeAndMergeBatchPayloads(entries, '', appendMode);
-          if (!res.summary.length) throw new Error('Nenhuma trilha (1–63) encontrada para juntar as questões.');
+          if (!res.summary.length) throw new Error('Nenhuma trilha (1–63) encontrada para rotear as questões.');
           this.batchSummary = res.summary;
           persistState(true, isAdminUser());
           const totalImported = res.summary.reduce((a, b) => a + b.importedCount, 0);
-          showToast(`Lote juntado: ${totalImported} questão(ões) em ${res.summary.length} trilha(s)!`, 'success');
+          showToast(`Lote processado: ${totalImported} questão(ões) em ${res.summary.length} trilha(s)!`, 'success');
           this.render();
         } catch (e) {
           showToast('Erro no lote JSON: ' + e.message, 'error');
@@ -4175,12 +3985,13 @@
           totalSubtopics += parsed.totalSubtopics;
         }
 
+        combinedTrails.sort((a, b) => (a.order || 0) - (b.order || 0));
         this.importDraft = {
           totalSubtopics,
           mappedSubtopics: combinedTrails.reduce((s, t) => s + t.sections.length, 0),
-          trails: deduplicateTrailsList(combinedTrails)
+          trails: combinedTrails
         };
-        showToast(`${files.length} arquivo(s) lido(s): ${this.importDraft.trails.length} trilha(s) e ${totalSubtopics} unidade(s)!`, 'success');
+        showToast(`${files.length} arquivo(s) lido(s): ${combinedTrails.length} trilha(s) e ${totalSubtopics} unidade(s)!`, 'success');
         this.render();
       },
 
@@ -4201,7 +4012,6 @@
           t.questions = [];
           state.trails.push(t);
         }
-        state.trails = deduplicateTrailsList(state.trails);
         this.importDraft = null;
         persistState(true, isAdminUser());
         showToast(`${chosen.length} trilha(s) adicionada(s)!`, 'success');
@@ -4398,7 +4208,7 @@
                       <option value="AGENTE_COMBATE_ENDEMIAS" ${this.examImportRoleCode === 'AGENTE_COMBATE_ENDEMIAS' ? 'selected' : ''}>🦟 AGENTE_COMBATE_ENDEMIAS</option>
                     </select>
                   </div>
-                  <textarea id="mgr-exams-json" name="mgr-exams-json" rows="7" placeholder='{"cargo":"AGENTE_ADMINISTRATIVO","title":"Simulado IBAM","durationMin":180,"questions":[{"disciplineId":"portugues","weight":2,"enunciado":"...","opcoes":["A","B","C","D"],"respostaCorreta":0,"fundamentacao":"..."}]}' class="w-full p-3 rounded-2xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-mono"></textarea>
+                  <textarea id="mgr-exams-json" name="mgr-exams-json" rows="7" placeholder='{"title":"Simulado IBAM","durationMin":180,"questions":[{"disciplineId":"portugues","weight":2,"enunciado":"...","opcoes":["A","B","C","D"],"respostaCorreta":0,"fundamentacao":"..."}]}' class="w-full p-3 rounded-2xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-mono"></textarea>
                   <button type="button" onclick="App.importExamFromJson()" class="px-4 py-2.5 rounded-xl bg-emerald-600 text-white text-xs font-black">🏆 Salvar Simulado JSON</button>
                 </div>
               `}
@@ -4417,7 +4227,7 @@
             const cleanTrail = {
               id: item.id || uid('tr_json'),
               disciplineId: item.disciplineId || this.importDestDisc || 'portugues',
-              order: item.order ?? extractTrailNumber(item.title) ?? (state.trails.length + 1),
+              order: item.order || state.trails.length + 1,
               breadcrumb: item.breadcrumb || 'MÓDULO IMPORTADO',
               title: item.title,
               subtitle: item.subtitle || `${item.sections.length} unidade(s)`,
@@ -4427,17 +4237,12 @@
               sections: item.sections,
               questions: item.questions || []
             };
-            const targetExisting = this.resolveTrailFromHint(cleanTrail.id) || this.resolveTrailFromHint(cleanTrail.title);
-            if (targetExisting) {
-              const idx = state.trails.findIndex((x) => x.id === targetExisting.id);
-              state.trails[idx] = mergeTrailRecords(targetExisting, cleanTrail);
-            } else {
-              state.trails.push(cleanTrail);
-            }
+            const idx = state.trails.findIndex((x) => x.id === cleanTrail.id);
+            if (idx >= 0) state.trails[idx] = cleanTrail;
+            else state.trails.push(cleanTrail);
           });
-          state.trails = deduplicateTrailsList(state.trails);
           persistState(true, true);
-          showToast(`${list.length} trilha(s) processada(s) sem duplicatas!`, 'success');
+          showToast(`${list.length} trilha(s) importada(s)!`, 'success');
           this.render();
         } catch (e) { showToast('Erro no JSON: ' + e.message, 'error'); }
       },
@@ -4610,7 +4415,7 @@
         try {
           const data = JSON.parse(await file.text());
           if (!Array.isArray(data.trails)) throw new Error('Arquivo de backup inválido.');
-          state = { ...createEmptyState(), ...data, trails: deduplicateTrailsList(data.trails) };
+          state = { ...createEmptyState(), ...data };
           persistState(true, false);
           showToast(`Backup restaurado (${state.trails.length} trilhas)!`, 'success');
           this.render();
