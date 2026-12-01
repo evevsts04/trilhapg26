@@ -67,7 +67,7 @@
       font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
       font-size: 12px; line-height: 1.45; white-space: pre; overflow-x: auto;
       background: #f8fafc; color: #0f172a; border: 1px solid #cbd5e1; border-radius: 16px;
-      padding: 14px 16px; margin: 14px 0;
+      padding: 14px 16px; margin: 14px 0; text-align: left;
     }
     .dark .ibam-ascii-diagram {
       background: #020617; color: #e2e8f0; border-color: #334155;
@@ -270,7 +270,7 @@
     };
 
     const ADMIN_EMAILS = [
-      "evevsts04@outlook.com"
+      "everaldo.vsantos@gmail.com"
     ];
 
     function isAdminUser() {
@@ -345,7 +345,6 @@
       return 'all';
     }
 
-    // Disciplinas iniciais limpas: o usuário cria, atualiza e exclui livremente.
     const DEFAULT_DISCIPLINES = [];
 
     const PRAIA_GRANDE_SYLLABUS = {
@@ -471,7 +470,7 @@
     }
 
     function is8020Active() {
-      return !!(isStrategicPlanEnabled() || isIntensiveMode() || state?.settings?.prioritizeFocusTopics);
+      return !!(isStrategicPlanEnabled() || isIntensiveMode());
     }
 
     function getDailyTargetQuestions() {
@@ -1189,7 +1188,7 @@
     .cols { column-count: 2; column-gap: 24px; column-rule: 1px solid #ccc; }
     .q-item { break-inside: avoid; margin-bottom: 14px; padding-bottom: 10px; border-bottom: 1px dashed #ddd; }
     .q-head { font-weight: bold; font-size: 8.8pt; background: #f1f5f9; padding: 3px 6px; margin-bottom: 5px; text-transform: uppercase; }
-    .q-enun { font-weight: 600; margin-bottom: 6px; text-align: justify; }
+    .q-enun { font-weight: 600; margin-bottom: 6px; text-align: left; }
     .q-opts div { margin-bottom: 3px; padding-left: 6px; }
     .page-break { page-break-before: always; margin-top: 24px; }
     .sheet-box { border: 2px solid #111; padding: 16px; border-radius: 6px; }
@@ -1228,53 +1227,69 @@
           const tag = rIdx === 0 ? 'th' : 'td';
           const cellCls = rIdx === 0
             ? 'px-3 py-2 text-left font-black bg-indigo-50 dark:bg-indigo-950/60 text-indigo-900 dark:text-indigo-200 border border-slate-200 dark:border-slate-700'
-            : 'px-3 py-2 align-top border border-slate-200 dark:border-slate-700';
+            : 'px-3 py-2 align-top text-left border border-slate-200 dark:border-slate-700';
           return `<tr>${cells.map((c) => `<${tag} class="${cellCls}">${c.textContent ? escHtml(c.textContent.replace(/\s+/g, ' ').trim()) : ''}</${tag}>`).join('')}</tr>`;
         }).join('');
         return `<div class="overflow-x-auto my-3 rounded-xl border border-slate-200 dark:border-slate-700"><table class="w-full text-xs border-collapse">${rowsHtml}</table></div>`;
       },
 
+      normalizeProseLine(text) {
+        return String(text || '')
+          .replace(/\u00a0/g, ' ')
+          .replace(/[ \t]+/g, ' ')
+          .replace(/\s+([.,;:!?])/g, '$1')
+          .replace(/([({\[])\s+/g, '$1')
+          .replace(/\s+([)}\]])/g, '$1')
+          .trim();
+      },
+
+      isVisualSchemeTitle(line) {
+        const t = String(line || '').trim();
+        return /^(?:ESQUEMA\s+VISUAL|QUADRO\s+ESQUEM[ÁA]TICO|MAPA\s+MENTAL|DIAGRAMA|FLUXOGRAMA)\b/i.test(t);
+      },
+
       isAsciiDiagramLine(line) {
-        const raw = String(line || '');
+        const raw = String(line || '').replace(/\u00a0/g, ' ');
         const trimmed = raw.trim();
         if (!trimmed) return false;
-        if (/^(?:\+[-+]{3,}\+|[-=]{6,})$/.test(trimmed)) return true;
+        if (/^(?:\+[-+]{2,}\+|[-=]{5,}|[┌┐└┘├┤┬┴┼═─│]+)$/.test(trimmed)) return true;
         if (/^\s*\|.*\|\s*$/.test(raw)) return true;
-        if (/^\s*(?:v|\^|\||\/|\\)\s*$/i.test(trimmed)) return true;
+        if (/^\s*(?:v|\^|\||\/|\\|<-+|->+|<->+|▼|▲|│|─|┌|└|├|┤|┬|┴|┼)\s*$/i.test(trimmed)) return true;
         if (/^\s*(?:v|\^|\||\/|\\)(?:\s+(?:v|\^|\||\/|\\))+\s*$/i.test(trimmed)) return true;
-        if (/^ESQUEMA\s+VISUAL\b/i.test(trimmed)) return true;
-        if (/^\[\s*[A-ZÁÉÍÓÚÂÊÔÃÕÇ][^\]]{2,80}\s*\]\s+\[\s*[A-ZÁÉÍÓÚÂÊÔÃÕÇ]/.test(trimmed)) return true;
-        if (/\s{4,}(?:\*\s+|\[\s*[A-ZÁÉÍÓÚÂÊÔÃÕÇ]|\d+\.\s+[A-ZÁÉÍÓÚÂÊÔÃÕÇ])/.test(raw)) return true;
+        if (this.isVisualSchemeTitle(trimmed)) return true;
+        if (/^\[\s*[^\]]{2,90}\s*\]\s+(?:\[|-{2,}|=+|v|\^|\||>)/i.test(trimmed)) return true;
+        if (/\s{3,}(?:\*\s+|\[\s*|\d+\.\s+|[A-ZÁÉÍÓÚÂÊÔÃÕÇ][a-zà-ú]+\s*:)/.test(raw)) return true;
         return false;
       },
 
       isAsciiContinuationLine(line) {
-        const raw = String(line || '');
+        const raw = String(line || '').replace(/\u00a0/g, ' ');
         const trimmed = raw.trim();
         if (!trimmed) return false;
         if (this.isAsciiDiagramLine(raw)) return true;
-        if (/^\s*\*\s+/.test(raw) && /\s{3,}/.test(raw)) return true;
-        if (/^\s{4,}/.test(raw) && !/^(?:\d+\.)+\s+/.test(trimmed) && !/^TRILHA\s+\d+\b/i.test(trimmed) && !/^M[ÓO]DULO\s+[IVX0-9]+\b/i.test(trimmed)) return true;
+        if (/^\s*\*\s+/.test(raw) && /\s{2,}/.test(raw)) return true;
+        if (/^\s{3,}/.test(raw) && !/^(?:\d+\.)+\s+/.test(trimmed) && !/^TRILHA\s+\d+\b/i.test(trimmed) && !/^M[ÓO]DULO\s+[IVX0-9]+\b/i.test(trimmed)) return true;
         return false;
       },
 
       formatAsciiDiagramBlock(linesArr) {
-        const cleaned = linesArr.map((l) => String(l || '').replace(/\r/g, ''));
-        return `<pre class="ibam-ascii-diagram">${escHtml(cleaned.join('\n'))}</pre>`;
+        const cleaned = linesArr.map((l) => String(l || '').replace(/\u00a0/g, ' ').replace(/\r/g, '').replace(/\s+$/g, ''));
+        return `<pre class="ibam-ascii-diagram" data-no-highlight="true">${escHtml(cleaned.join('\n'))}</pre>`;
       },
 
       formatExamExampleBlock(plainText) {
-        const safe = escHtml(plainText);
+        const clean = this.normalizeProseLine(plainText);
+        const safe = escHtml(clean);
 
-        if (/^GABARITO\s+COMENTADO\b/i.test(plainText)) {
-          return `<div class="ibam-q-gab-line"><p class="text-xs sm:text-sm font-bold text-emerald-900 dark:text-emerald-200">${safe}</p></div>`;
+        if (/^GABARITO\s+COMENTADO\b/i.test(clean)) {
+          return `<div class="ibam-q-gab-line"><p class="text-xs sm:text-sm font-bold text-left text-emerald-900 dark:text-emerald-200">${safe}</p></div>`;
         }
 
-        const hasEnunciado = /\bEnunciado\s*:/i.test(plainText);
-        const hasAltA = /(?:^|\s)A\)\s+/i.test(plainText) && /(?:^|\s)B\)\s+/i.test(plainText);
+        const hasEnunciado = /\bEnunciado\s*:/i.test(clean);
+        const hasAltA = /(?:^|\s)A\)\s+/i.test(clean) && /(?:^|\s)B\)\s+/i.test(clean);
 
         if (hasEnunciado && hasAltA) {
-          const enunSplit = plainText.split(/\bEnunciado\s*:\s*/i);
+          const enunSplit = clean.split(/\bEnunciado\s*:\s*/i);
           const beforeEnun = (enunSplit[0] || '').trim();
           const rest = (enunSplit[1] || '').trim();
 
@@ -1283,16 +1298,16 @@
           const optsRaw = firstAltMatch ? 'A) ' + firstAltMatch[2].trim() : '';
 
           const optParts = optsRaw
-            ? optsRaw.split(/\s+(?=[A-E]\)\s+)/i).map((s) => s.trim()).filter(Boolean)
+            ? optsRaw.split(/\s+(?=[A-E]\)\s+)/i).map((s) => this.normalizeProseLine(s)).filter(Boolean)
             : [];
 
           return `
-            <div class="ibam-callout-example space-y-2">
-              ${beforeEnun ? `<p class="text-xs sm:text-sm leading-relaxed"><strong class="font-black text-indigo-700 dark:text-indigo-300">📄 Texto-Base / Contexto:</strong> ${escHtml(beforeEnun.replace(/^Texto-Base\s*:\s*/i, ''))}</p>` : ''}
-              <p class="text-xs sm:text-sm font-bold leading-relaxed pt-1 border-t border-slate-200/80 dark:border-slate-700/80"><span class="font-black text-indigo-700 dark:text-indigo-300">❓ Enunciado:</span> ${escHtml(enunText)}</p>
+            <div class="ibam-callout-example space-y-2 text-left">
+              ${beforeEnun ? `<p class="text-xs sm:text-sm leading-relaxed text-left"><strong class="font-black text-indigo-700 dark:text-indigo-300">📄 Texto-Base / Contexto:</strong> ${escHtml(this.normalizeProseLine(beforeEnun.replace(/^Texto-Base\s*:\s*/i, '')))}</p>` : ''}
+              <p class="text-xs sm:text-sm font-bold leading-relaxed text-left pt-1 border-t border-slate-200/80 dark:border-slate-700/80"><span class="font-black text-indigo-700 dark:text-indigo-300">❓ Enunciado:</span> ${escHtml(this.normalizeProseLine(enunText))}</p>
               ${optParts.length ? `
                 <div class="space-y-1.5 pt-1">
-                  ${optParts.map((op) => `<div class="ibam-q-opt-line text-xs sm:text-sm">${escHtml(op)}</div>`).join('')}
+                  ${optParts.map((op) => `<div class="ibam-q-opt-line text-xs sm:text-sm text-left">${escHtml(op)}</div>`).join('')}
                 </div>
               ` : ''}
             </div>
@@ -1300,28 +1315,29 @@
         }
 
         if (hasAltA) {
-          const optParts = plainText.split(/\s+(?=[A-E]\)\s+)/i).map((s) => s.trim()).filter(Boolean);
+          const optParts = clean.split(/\s+(?=[A-E]\)\s+)/i).map((s) => this.normalizeProseLine(s)).filter(Boolean);
           return `
-            <div class="ibam-callout-example space-y-1.5">
-              ${optParts.map((op) => `<div class="ibam-q-opt-line text-xs sm:text-sm">${escHtml(op)}</div>`).join('')}
+            <div class="ibam-callout-example space-y-1.5 text-left">
+              ${optParts.map((op) => `<div class="ibam-q-opt-line text-xs sm:text-sm text-left">${escHtml(op)}</div>`).join('')}
             </div>
           `;
         }
 
-        return `<div class="ibam-callout-example"><p class="text-xs sm:text-sm font-black text-indigo-700 dark:text-indigo-300">${safe}</p></div>`;
+        return `<div class="ibam-callout-example text-left"><p class="text-xs sm:text-sm font-black text-indigo-700 dark:text-indigo-300">${safe}</p></div>`;
       },
 
       decorateBlockHtml(plainText, fallbackTag = 'p') {
-        if (/^(?:EXEMPLO\s+COMENTADO|GABARITO\s+COMENTADO)\b/i.test(plainText) || (/\bEnunciado\s*:/i.test(plainText) && /\s+A\)\s+/i.test(plainText))) {
-          return this.formatExamExampleBlock(plainText);
+        const clean = this.normalizeProseLine(plainText);
+        if (/^(?:EXEMPLO\s+COMENTADO|GABARITO\s+COMENTADO)\b/i.test(clean) || (/\bEnunciado\s*:/i.test(clean) && /\s+A\)\s+/i.test(clean))) {
+          return this.formatExamExampleBlock(clean);
         }
-        if (/^(?:TERM[ÔO]METRO\s+DA\s+BANCA|CHECKLIST\s+DE\s+REVIS[ÃA]O)/i.test(plainText)) {
-          return `<div class="ibam-callout-therm"><p class="text-xs sm:text-sm font-bold">${escHtml(plainText)}</p></div>`;
+        if (/^(?:TERM[ÔO]METRO\s+DA\s+BANCA|CHECKLIST\s+DE\s+REVIS[ÃA]O)/i.test(clean)) {
+          return `<div class="ibam-callout-therm text-left"><p class="text-xs sm:text-sm font-bold">${escHtml(clean)}</p></div>`;
         }
         if (fallbackTag === 'li') {
-          return `<p class="pl-5 mb-1.5">• ${escHtml(plainText)}</p>`;
+          return `<p class="pl-5 mb-1.5 text-left leading-relaxed">• ${escHtml(clean)}</p>`;
         }
-        return `<p class="mb-2.5">${escHtml(plainText)}</p>`;
+        return `<p class="mb-2.5 text-left leading-relaxed">${escHtml(clean)}</p>`;
       },
 
       extractNodesFromHtml(htmlString) {
@@ -1349,21 +1365,21 @@
           const tag = el.tagName.toLowerCase();
           if (tag === 'table') {
             flushAscii();
-            const plain = (el.textContent || '').replace(/\s+/g, ' ').trim();
+            const plain = this.normalizeProseLine(el.textContent || '');
             if (plain) items.push({ kind: 'table', text: plain, html: this.formatWordTable(el) });
             return;
           }
 
           if (tag === 'pre') {
             flushAscii();
-            const rawPre = (el.textContent || '').replace(/\r/g, '').replace(/\n+$/, '');
+            const rawPre = (el.textContent || '').replace(/\u00a0/g, ' ').replace(/\r/g, '').replace(/\n+$/, '');
             const compactPre = rawPre.replace(/\s+/g, ' ').trim();
             if (compactPre) {
               items.push({
                 kind: 'diagram',
                 tag: 'pre',
                 text: compactPre,
-                html: `<pre class="ibam-ascii-diagram">${escHtml(rawPre)}</pre>`
+                html: `<pre class="ibam-ascii-diagram" data-no-highlight="true">${escHtml(rawPre)}</pre>`
               });
             }
             return;
@@ -1372,14 +1388,14 @@
           if (tag === 'ul' || tag === 'ol') {
             flushAscii();
             Array.from(el.querySelectorAll('li')).forEach((li) => {
-              const t = (li.textContent || '').replace(/\s+/g, ' ').trim();
+              const t = this.normalizeProseLine(li.textContent || '');
               if (t) items.push({ kind: 'li', tag: 'li', text: t, html: this.decorateBlockHtml(t, 'li') });
             });
             return;
           }
 
           const rawLine = (el.textContent || '').replace(/\u00a0/g, ' ').replace(/\r/g, '');
-          const trimmedLine = rawLine.trim();
+          const trimmedLine = this.normalizeProseLine(rawLine);
           if (!trimmedLine) return;
 
           if (this.isAsciiDiagramLine(rawLine)) {
@@ -1388,12 +1404,25 @@
             asciiBuf.push(rawLine);
           } else {
             flushAscii();
-            items.push({
-              kind: 'block',
-              tag,
-              text: trimmedLine,
-              html: this.decorateBlockHtml(trimmedLine, 'p')
-            });
+            const prev = items[items.length - 1];
+            const canMergeContinuation = prev
+              && prev.kind === 'block'
+              && !/^(?:p|h[1-6])$/i.test(prev.tag)
+              && !/[.!?:;]$/.test(prev.text)
+              && !/^(?:\d+\.)+\s+/.test(trimmedLine)
+              && !/^(?:EXEMPLO\s+COMENTADO|GABARITO\s+COMENTADO|TERM[ÔO]METRO\s+DA\s+BANCA|CHECKLIST\s+DE\s+REVIS[ÃA]O)/i.test(trimmedLine);
+
+            if (canMergeContinuation) {
+              prev.text = this.normalizeProseLine(`${prev.text} ${trimmedLine}`);
+              prev.html = this.decorateBlockHtml(prev.text, 'p');
+            } else {
+              items.push({
+                kind: 'block',
+                tag,
+                text: trimmedLine,
+                html: this.decorateBlockHtml(trimmedLine, 'p')
+              });
+            }
           }
         });
 
@@ -1402,7 +1431,7 @@
       },
 
       extractTrilhaOrderNum(titleStr) {
-        const m = String(titleStr || '').match(/TRILHA\s+0*(\d+)/i);
+        const m = String(titleStr || '').match(/trilha[_\s-]*0*(\d+)/i);
         return m ? Number(m[1]) : null;
       },
 
@@ -1433,7 +1462,7 @@
 
               rawLines.forEach((raw) => {
                 const norm = String(raw || '').replace(/\u00a0/g, ' ');
-                const trimmed = norm.trim();
+                const trimmed = this.normalizeProseLine(norm);
                 if (!trimmed) return;
                 if (this.isAsciiDiagramLine(norm)) {
                   asciiBuf.push(norm);
@@ -1441,7 +1470,21 @@
                   asciiBuf.push(norm);
                 } else {
                   flushAscii();
-                  out.push({ kind: 'block', tag: 'p', text: trimmed, html: this.decorateBlockHtml(trimmed, 'p') });
+                  const prev = out[out.length - 1];
+                  const canMerge = prev
+                    && prev.kind === 'block'
+                    && !/[.!?:;]$/.test(prev.text)
+                    && !/^(?:\d+\.)+\s+/.test(trimmed)
+                    && !/^TRILHA\s+\d+\b/i.test(trimmed)
+                    && !/^M[ÓO]DULO\s+[IVX0-9]+\b/i.test(trimmed)
+                    && !/^(?:EXEMPLO\s+COMENTADO|GABARITO\s+COMENTADO|TERM[ÔO]METRO\s+DA\s+BANCA|CHECKLIST\s+DE\s+REVIS[ÃA]O)/i.test(trimmed);
+
+                  if (canMerge) {
+                    prev.text = this.normalizeProseLine(`${prev.text} ${trimmed}`);
+                    prev.html = this.decorateBlockHtml(prev.text, 'p');
+                  } else {
+                    out.push({ kind: 'block', tag: 'p', text: trimmed, html: this.decorateBlockHtml(trimmed, 'p') });
+                  }
                 }
               });
               flushAscii();
@@ -1518,7 +1561,7 @@
             if (subItem3Rx.test(line) || it.tag === 'h3' || it.tag === 'h4') {
               ensureSection(curTrail ? curTrail.title : 'Introdução');
               curSection.rawParts.push(line);
-              curSection.htmlParts.push(`<h4 class="font-black text-indigo-700 dark:text-indigo-300 mt-4 mb-1.5 text-[15px]">${escHtml(line)}</h4>`);
+              curSection.htmlParts.push(`<h4 class="font-black text-left text-indigo-700 dark:text-indigo-300 mt-4 mb-1.5 text-[15px]">${escHtml(line)}</h4>`);
               continue;
             }
           }
@@ -1641,7 +1684,6 @@
         return due;
       }
     };
-
     const Player = {
       mode: 'read',
       trail: null,
@@ -1781,6 +1823,12 @@
         if (this.mode === 'read') this.renderRead();
       },
 
+      isInsideProtectedDiagram(node) {
+        if (!node) return false;
+        const el = node.nodeType === Node.ELEMENT_NODE ? node : node.parentElement;
+        return !!(el && el.closest('pre.ibam-ascii-diagram, [data-no-highlight="true"]'));
+      },
+
       applySelectionHighlight(secIdx) {
         if (!this.trail || !Array.isArray(this.trail.sections)) return;
         const sec = this.trail.sections[secIdx];
@@ -1793,6 +1841,12 @@
         }
         const range = sel.getRangeAt(0);
         if (!container.contains(range.commonAncestorContainer)) return;
+
+        if (this.isInsideProtectedDiagram(range.commonAncestorContainer) || this.isInsideProtectedDiagram(range.startContainer) || this.isInsideProtectedDiagram(range.endContainer)) {
+          sel.removeAllRanges();
+          showToast('Esquemas visuais/ASCII são preservados sem marcação para não entortar o desenho.', 'warn');
+          return;
+        }
 
         const clsMap = { yellow: 'hl-yellow', rose: 'hl-rose', blue: 'hl-blue', purple: 'hl-purple' };
         const colorCls = clsMap[this.highlightColor] || 'hl-yellow';
@@ -2150,7 +2204,7 @@
 
       formatParagraphs(htmlText) {
         return String(htmlText || '').split('\n').map((l) => l.trim()).filter(Boolean)
-          .map((line) => /^([•\-–*]|\d+\)|[a-z]\))\s+/i.test(line.replace(/<[^>]+>/g, '').trim()) ? `<p class="pl-4 mb-2">${line}</p>` : `<p class="mb-2.5">${line}</p>`)
+          .map((line) => /^([•\-–*]|\d+\)|[a-z]\))\s+/i.test(line.replace(/<[^>]+>/g, '').trim()) ? `<p class="pl-4 mb-2 text-left leading-relaxed">${line}</p>` : `<p class="mb-2.5 text-left leading-relaxed">${line}</p>`)
           .join('');
       },
 
@@ -2201,7 +2255,7 @@
 
             ${this.highlightMode ? `
               <div class="px-3.5 py-2 rounded-2xl bg-amber-50 dark:bg-amber-950/35 border border-amber-300 dark:border-amber-800 text-xs font-bold text-amber-900 dark:text-amber-200 flex items-center justify-between gap-2">
-                <span>🖍️ <strong>Modo Destaque Ativo:</strong> Selecione qualquer trecho de texto com o mouse ou dedo para aplicar a marcação.</span>
+                <span>🖍️ <strong>Modo Destaque Ativo:</strong> Selecione um trecho de prosa (esquemas visuais ficam protegidos).</span>
                 <button type="button" onclick="Player.toggleHighlightMode()" class="text-[11px] font-black underline shrink-0">Concluir</button>
               </div>
             ` : ''}
@@ -2235,10 +2289,10 @@
                         ${secs.length > 1 ? `<button type="button" onclick="App.confirmDeleteSection('${t.id}', ${idx})" class="px-2.5 py-1 rounded-xl bg-rose-50 dark:bg-rose-950/40 hover:bg-rose-100 text-rose-600 dark:text-rose-300 text-[11px] font-extrabold" title="Excluir esta unidade">🗑️ Excluir unidade</button>` : ''}
                       </div>
                     </div>
-                    <div id="theory-sec-${idx}" onmouseup="if(Player.highlightMode) Player.applySelectionHighlight(${idx})" ontouchend="if(Player.highlightMode) setTimeout(()=>Player.applySelectionHighlight(${idx}), 40)" class="theory-text leading-relaxed text-slate-800 dark:text-slate-200" style="font-size:${fontSize}px">
+                    <div id="theory-sec-${idx}" onmouseup="if(Player.highlightMode) Player.applySelectionHighlight(${idx})" ontouchend="if(Player.highlightMode) setTimeout(()=>Player.applySelectionHighlight(${idx}), 40)" class="theory-text text-left leading-relaxed text-slate-800 dark:text-slate-200" style="font-size:${fontSize}px">
                       ${rawHtml}
                     </div>
-                    ${sec.notaBanca ? `<div class="pegadinha-note p-3 rounded-2xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/60 text-xs font-semibold text-amber-900 dark:text-amber-200">${escHtml(sec.notaBanca)}</div>` : ''}
+                    ${sec.notaBanca ? `<div class="pegadinha-note p-3 rounded-2xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/60 text-xs font-semibold text-left text-amber-900 dark:text-amber-200">${escHtml(sec.notaBanca)}</div>` : ''}
                   </article>
                 `;
               }).join('')}
@@ -2414,11 +2468,11 @@
               <div class="flex flex-wrap items-center justify-between gap-2">
                 <div class="flex flex-wrap items-center gap-1.5">
                   <span class="px-2.5 py-1 rounded-xl bg-slate-100 dark:bg-slate-800 text-[11px] font-extrabold">${escHtml(d.short)} • ${escHtml(q.topicoRef || q.examBlock || 'Tópico')}</span>
-                  ${isExam && q.weight ? `<span class="px-2 py-0.5 rounded-lg bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 text-[10px] font-black">Peso ${q.weight}</span>` : ''}
+                  ${isExam && q.weight ? `<span class="px-2 py-0.5 rounded-lg bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 text-[10px] font-black">Peso ${Number(q.weight).toFixed(1).replace(/\.0$/, '')}</span>` : ''}
                 </div>
                 <span class="text-[11px] font-extrabold ${isDisc ? 'text-amber-700 dark:text-amber-300' : 'text-indigo-600 dark:text-indigo-400'}">${isDisc ? '✍️ Discursiva • IBAM' : '📝 Múltipla Escolha • IBAM'}</span>
               </div>
-              <p class="text-sm sm:text-base font-bold leading-relaxed">${escHtml(q.enunciado)}</p>
+              <p class="text-sm sm:text-base font-bold text-left leading-relaxed">${escHtml(q.enunciado)}</p>
               ${optionsHtml}
               ${isDisc ? this.renderDiscursiveCard(q) : ''}
               ${examNavFooter}
@@ -2476,8 +2530,8 @@
         document.getElementById('q-feedback').innerHTML = `
           <div class="rounded-3xl border p-5 space-y-3 animate-fade-in ${correct ? 'bg-emerald-50 dark:bg-emerald-950/30 border-emerald-300 dark:border-emerald-800' : 'bg-rose-50 dark:bg-rose-950/30 border-rose-300 dark:border-rose-800'}">
             <p class="font-black text-sm ${correct ? 'text-emerald-700 dark:text-emerald-300' : 'text-rose-700 dark:text-rose-300'}">${correct ? `✅ Resposta Correta — Letra ${correctLetter}! (+10 XP)` : `❌ Gabarito: Letra ${correctLetter}`}</p>
-            ${q.fundamentacao ? `<div class="text-xs bg-white/90 dark:bg-slate-900/90 p-3.5 rounded-2xl border border-slate-200/80 dark:border-slate-700 leading-relaxed"><span class="font-black text-indigo-600 block mb-1">📖 Fundamentação:</span>${escHtml(q.fundamentacao)}</div>` : ''}
-            ${q.dicaBanca ? `<p class="text-xs font-bold text-amber-800 dark:text-amber-300">💡 Bizu IBAM: ${escHtml(q.dicaBanca)}</p>` : ''}
+            ${q.fundamentacao ? `<div class="text-xs bg-white/90 dark:bg-slate-900/90 p-3.5 rounded-2xl border border-slate-200/80 dark:border-slate-700 text-left leading-relaxed"><span class="font-black text-indigo-600 block mb-1">📖 Fundamentação:</span>${escHtml(q.fundamentacao)}</div>` : ''}
+            ${q.dicaBanca ? `<p class="text-xs font-bold text-left text-amber-800 dark:text-amber-300">💡 Bizu IBAM: ${escHtml(q.dicaBanca)}</p>` : ''}
             ${srsBar}
           </div>
         `;
@@ -2541,7 +2595,7 @@
               .filter(([, tSt]) => tSt.total > 0 && (tSt.hits / tSt.total) < 0.7)
               .map(([tName, tSt]) => ({ name: tName, hits: tSt.hits, total: tSt.total, trailId: tSt.trailId || linkedTrail?.id || '' }));
             const discObj = discId === '_geral'
-              ? { id: '_geral', short: 'Prova Externa', icon: '📄' }
+              ? { id: '_geral', short: 'Simulado / Prova', icon: '📄' }
               : getDiscipline(discId);
             return { discId, disc: discObj, dPct, st, linkedTrail, weakTopics };
           })
@@ -2554,7 +2608,7 @@
             <div class="text-center bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 p-6 space-y-3 shadow-sm">
               <div class="text-5xl">${approved ? '🏆' : '📚'}</div>
               <h2 class="font-black text-2xl sm:text-3xl text-indigo-600 dark:text-indigo-400">${normalizedScore} / 100 pontos</h2>
-              <p class="text-xs font-extrabold text-slate-500">${hits} de ${total} acertos (${pctHits}%) • Pontuação ponderada: ${earnedPoints}/${possiblePoints} pts</p>
+              <p class="text-xs font-extrabold text-slate-500">${hits} de ${total} acertos (${pctHits}%) • Pontuação: ${Number(earnedPoints).toFixed(1).replace(/\.0$/, '')}/${Number(possiblePoints).toFixed(1).replace(/\.0$/, '')} pts</p>
               <p class="text-xs font-extrabold ${approved ? 'text-emerald-600' : 'text-rose-600'}">
                 ${approved ? '✅ APROVADO na nota de corte referência (mínimo 50 pontos)!' : '⚠️ Abaixo da nota de corte referência (50 pontos).'}
               </p>
@@ -2587,7 +2641,7 @@
                         <div class="flex items-center gap-2">
                           <span>${item.disc.icon}</span>
                           <span class="font-black">${escHtml(item.disc.short)}</span>
-                          <span class="text-[11px] font-bold text-slate-500">(${item.st.hits}/${item.st.total} acertos • ${item.st.pts}/${item.st.maxPts} pts)</span>
+                          <span class="text-[11px] font-bold text-slate-500">(${item.st.hits}/${item.st.total} acertos • ${Number(item.st.pts).toFixed(1).replace(/\.0$/, '')}/${Number(item.st.maxPts).toFixed(1).replace(/\.0$/, '')} pts)</span>
                         </div>
                         <span class="px-2 py-0.5 rounded-lg font-black ${isCrit ? 'bg-rose-100 text-rose-700' : 'bg-emerald-100 text-emerald-700'}">${item.dPct}%</span>
                       </div>
@@ -2639,16 +2693,16 @@
 
               ${!isQuickExternal ? `
                 <div class="pt-3 border-t border-slate-100 dark:border-slate-800 space-y-2">
-                  <h4 class="font-black text-xs text-slate-500">Fundamentação das Questões:</h4>
+                  <h4 class="font-black text-xs text-slate-500">Fundamentação / Justificativa das Questões:</h4>
                   ${this.questions.map((q, i) => {
                     const chosen = this.userAnswers[i];
                     const ok = chosen !== undefined && Number(chosen) === Number(q.respostaCorreta);
                     const corrL = String.fromCharCode(65 + Number(q.respostaCorreta));
                     const chosL = chosen !== undefined ? String.fromCharCode(65 + Number(chosen)) : 'Branco';
                     return `
-                      <div class="p-3 rounded-2xl border ${ok ? 'border-emerald-200 dark:border-emerald-900/50 bg-emerald-50/30' : 'border-rose-200 dark:border-rose-900/50 bg-rose-50/30'} text-xs space-y-1">
+                      <div class="p-3 rounded-2xl border ${ok ? 'border-emerald-200 dark:border-emerald-900/50 bg-emerald-50/30' : 'border-rose-200 dark:border-rose-900/50 bg-rose-50/30'} text-xs text-left space-y-1">
                         <div class="flex justify-between font-black">
-                          <span>Q${i + 1} • ${escHtml(getDiscipline(q.disciplineId).short)}</span>
+                          <span>Q${i + 1} • ${escHtml(q.topicoRef || getDiscipline(q.disciplineId).short)}</span>
                           <span class="${ok ? 'text-emerald-600' : 'text-rose-600'}">Marcada: ${chosL} | Gabarito: ${corrL}</span>
                         </div>
                         <p class="font-bold">${escHtml(q.enunciado)}</p>
@@ -2900,7 +2954,6 @@
         else root.innerHTML = this.viewAjustes();
       },
 
-      // --- PLANEJAMENTO ESTRATÉGICO (OCULTA TODOS OS ELEMENTOS QUANDO DESABILITADO) ---
       renderStrategic8020Panel(roleId) {
         if (!isStrategicPlanEnabled()) return '';
 
@@ -2983,7 +3036,7 @@
       renderVerticalSyllabusCard(roleId) {
         const activeRole = roleId === 'ace' ? 'ace' : 'ag_adm';
         const items = PRAIA_GRANDE_SYLLABUS[activeRole] || [];
-        const coveredCount = items.filter((it) => state.trails.some((t) => {
+        const coveredCount = items.filter(() => state.trails.some((t) => {
           const d = getDiscipline(t.disciplineId);
           return !Array.isArray(d.roles) || d.roles.includes('all') || d.roles.includes(activeRole);
         })).length;
@@ -3137,7 +3190,6 @@
         `;
       },
 
-      // --- ABA DEDICADA: DASHBOARD DE EVOLUÇÃO (RADAR ALINHADO ÀS TRILHAS & 80/20 CONDICIONAL) ---
       viewEvolucao() {
         const currentRole = state.selectedRole || 'all';
         const discs = getAllDisciplines(currentRole);
@@ -3198,7 +3250,6 @@
           return { d, st, dTrails, dDone, acc, isWeak };
         }).sort((a, b) => (b.isWeak ? 1 : 0) - (a.isWeak ? 1 : 0) || a.acc - b.acc);
 
-        // Radar de Revisão alinhado estritamente ao estudo das trilhas; lista 80/20 só quando recurso 80/20 está ativo
         const radarItems = show8020Radar
           ? roleTrails
               .map((t) => {
@@ -3392,7 +3443,6 @@
         `;
       },
 
-      // --- LIMPEZA DE QUESTÕES JSON (POR TRILHA OU DISCIPLINA) ---
       clearTrailQuestions(trailId) {
         const t = state.trails.find((x) => x.id === trailId);
         if (!t) return;
@@ -3466,7 +3516,6 @@
         `);
       },
 
-      // --- IMPORTAÇÃO DE QUESTÕES: SOMENTE POR DISCIPLINA/TRILHA (LOTE) OU INDIVIDUAL ---
       openImportTrailQuestionsModal(trailId) {
         const t = state.trails.find((x) => x.id === trailId);
         if (!t) return;
@@ -3490,7 +3539,7 @@
                 </label>
                 ${currentCount > 0 ? `<button type="button" onclick="Modal.close(); App.confirmClearTrailQuestions('${t.id}');" class="text-[11px] font-extrabold text-amber-700 dark:text-amber-300 underline">🧹 Limpar questões desta trilha</button>` : ''}
               </div>
-              <textarea id="tq-json-raw" name="tq-json-raw" rows="7" placeholder='Cole o JSON das questões desta trilha...' class="w-full p-3 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-mono"></textarea>
+              <textarea id="tq-json-raw" name="tq-json-raw" rows="7" placeholder='Cole o JSON das questões desta trilha (ex.: trilha_01_questoes_ibam.json)...' class="w-full p-3 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-mono"></textarea>
               <div class="flex items-center gap-4 text-xs font-bold">
                 <label class="flex items-center gap-1.5 cursor-pointer">
                   <input type="radio" name="tq-mode" value="replace" checked class="accent-indigo-600" />
@@ -3526,47 +3575,55 @@
             throw new Error(`Questão #${idx + 1} inválida: informe "enunciado".`);
           }
           const tipoRaw = String(q.tipo || '').trim().toLowerCase();
-          const isDisc = ['discursiva', 'discursive', 'caderno', 'aberta'].includes(tipoRaw) || (!Array.isArray(q.opcoes) && tipoRaw !== 'objetiva');
+          const rawOpts = Array.isArray(q.opcoes)
+            ? q.opcoes
+            : Array.isArray(q.alternativas)
+              ? q.alternativas
+              : (q.alternativas && typeof q.alternativas === 'object')
+                ? ['A', 'B', 'C', 'D', 'E'].filter((k) => q.alternativas[k] !== undefined).map((k) => q.alternativas[k])
+                : null;
+
+          const isDisc = ['discursiva', 'discursive', 'caderno', 'aberta'].includes(tipoRaw) || (!rawOpts && tipoRaw !== 'objetiva');
 
           if (isDisc) {
             const chave = Array.isArray(q.pontoChaveRevisao)
               ? q.pontoChaveRevisao.map((p) => String(p).trim()).filter(Boolean).join('\n• ')
-              : String(q.pontoChaveRevisao || q.padraoResposta || q.fundamentacao || '').trim();
+              : String(q.pontoChaveRevisao || q.padraoResposta || q.fundamentacao || q.justificativa || '').trim();
             const formattedKey = Array.isArray(q.pontoChaveRevisao) && chave ? `• ${chave}` : chave;
 
             return {
               id: q.id || uid(`qd_${idx}`),
               tipo: 'discursiva',
-              topicoRef: q.topicoRef || defaultTrailTitle || 'Discursiva',
+              topicoRef: q.topicoRef || q.assunto || defaultTrailTitle || 'Discursiva',
               enunciado: String(q.enunciado).trim(),
               opcoes: [],
               respostaCorreta: null,
               pontoChaveRevisao: formattedKey,
-              fundamentacao: q.fundamentacao ? String(q.fundamentacao).trim() : formattedKey,
+              fundamentacao: (q.fundamentacao || q.justificativa) ? String(q.fundamentacao || q.justificativa).trim() : formattedKey,
               dicaBanca: q.dicaBanca ? String(q.dicaBanca).trim() : ''
             };
           }
 
-          if (!Array.isArray(q.opcoes) || q.opcoes.length < 2) {
-            throw new Error(`Questão objetiva #${idx + 1} inválida: informe "opcoes" com ao menos 2 alternativas.`);
+          if (!Array.isArray(rawOpts) || rawOpts.length < 2) {
+            throw new Error(`Questão objetiva #${idx + 1} inválida: informe "opcoes" ou "alternativas" com ao menos 2 alternativas.`);
           }
-          let ans = q.respostaCorreta;
+          let ans = q.respostaCorreta !== undefined ? q.respostaCorreta : q.gabarito;
           if (typeof ans === 'string') {
             const up = ans.trim().toUpperCase();
             ans = letterMap[up] !== undefined ? letterMap[up] : Number(up);
           }
           ans = Number(ans);
-          if (Number.isNaN(ans) || ans < 0 || ans >= q.opcoes.length) {
-            throw new Error(`Questão objetiva #${idx + 1}: "respostaCorreta" inválida.`);
+          if (Number.isNaN(ans) || ans < 0 || ans >= rawOpts.length) {
+            throw new Error(`Questão objetiva #${idx + 1}: "respostaCorreta" ou "gabarito" inválido.`);
           }
           return {
             id: q.id || uid(`q_${idx}`),
             tipo: 'multiple_choice',
-            topicoRef: q.topicoRef || defaultTrailTitle || 'Objetiva',
+            topicoRef: q.topicoRef || q.assunto || defaultTrailTitle || 'Objetiva',
             enunciado: String(q.enunciado).trim(),
-            opcoes: q.opcoes.map((o) => String(o).trim()),
+            opcoes: rawOpts.map((o) => String(o).trim()),
             respostaCorreta: ans,
-            fundamentacao: q.fundamentacao ? String(q.fundamentacao).trim() : '',
+            fundamentacao: (q.fundamentacao || q.justificativa) ? String(q.fundamentacao || q.justificativa).trim() : '',
             dicaBanca: q.dicaBanca ? String(q.dicaBanca).trim() : ''
           };
         });
@@ -3576,12 +3633,13 @@
         const items = [];
         if (Array.isArray(parsed)) {
           parsed.forEach((entry) => {
-            if (entry && typeof entry === 'object' && (Array.isArray(entry.questions) || Array.isArray(entry.questoesObjetivas) || Array.isArray(entry.questoesDiscursivas))) {
-              const hint = entry.trilhaId || entry.trailId || entry.trilhaNumero || entry.numero || entry.title || '';
+            const subArr = entry?.questions || entry?.questoes;
+            if (entry && typeof entry === 'object' && (Array.isArray(subArr) || Array.isArray(entry.questoesObjetivas) || Array.isArray(entry.questoesDiscursivas))) {
+              const hint = entry.trilhaId || entry.trailId || entry.trilhaNumero || entry.numero || entry.title || entry.titulo || '';
               const subList = [
                 ...(Array.isArray(entry.questoesObjetivas) ? entry.questoesObjetivas.map((x) => ({ ...x, tipo: x.tipo || 'objetiva' })) : []),
                 ...(Array.isArray(entry.questoesDiscursivas) ? entry.questoesDiscursivas.map((x) => ({ ...x, tipo: 'discursiva' })) : []),
-                ...(Array.isArray(entry.questions) ? entry.questions : [])
+                ...(Array.isArray(subArr) ? subArr : [])
               ];
               subList.forEach((q) => items.push({ q, hint: q.trilhaId || q.trailId || q.trilhaNumero || hint }));
             } else {
@@ -3590,15 +3648,16 @@
             }
           });
         } else if (parsed && typeof parsed === 'object') {
-          const hint = parsed.trilhaId || parsed.trailId || parsed.trilhaNumero || parsed.numero || parsed.title || '';
+          const hint = parsed.trilhaId || parsed.trailId || parsed.trilhaNumero || parsed.numero || parsed.title || parsed.titulo || '';
+          const mainArr = parsed.questions || parsed.questoes;
           if (Array.isArray(parsed.questoesObjetivas)) {
             parsed.questoesObjetivas.forEach((q) => items.push({ q: { ...q, tipo: q.tipo || 'objetiva' }, hint: q.trilhaId || q.trailId || q.trilhaNumero || hint }));
           }
           if (Array.isArray(parsed.questoesDiscursivas)) {
             parsed.questoesDiscursivas.forEach((q) => items.push({ q: { ...q, tipo: 'discursiva' }, hint: q.trilhaId || q.trailId || q.trilhaNumero || hint }));
           }
-          if (Array.isArray(parsed.questions)) {
-            parsed.questions.forEach((q) => items.push({ q, hint: q.trilhaId || q.trailId || q.trilhaNumero || hint }));
+          if (Array.isArray(mainArr)) {
+            mainArr.forEach((q) => items.push({ q, hint: q.trilhaId || q.trailId || q.trilhaNumero || hint }));
           }
           if (Array.isArray(parsed.trilhas)) {
             parsed.trilhas.forEach((sub) => {
@@ -3678,9 +3737,10 @@
         scopedTrails.forEach((tr) => grouped.set(tr.id, { trail: tr, rawQs: [] }));
 
         entriesWithHints.forEach(({ q, hint }) => {
-          const target = this.resolveTrailWithinScope(hint, scopedTrails, null);
+          const effectiveHint = hint || q?.trilhaId || q?.trailId || q?.trilhaNumero || '';
+          const target = this.resolveTrailWithinScope(effectiveHint, scopedTrails, null);
           if (!target) {
-            throw new Error(`Questão sem correspondência válida na faixa da disciplina selecionada (dica: "${hint || 'vazia'}"). Corrija o número da trilha ou envie individualmente na trilha desejada.`);
+            throw new Error(`Questão sem correspondência válida na faixa da disciplina selecionada (dica: "${effectiveHint || 'vazia'}"). Corrija o número da trilha ou envie individualmente na trilha desejada.`);
           }
           grouped.get(target.id).rawQs.push(q);
         });
@@ -3760,7 +3820,6 @@
         }
       },
 
-      // --- ABA REVISÕES & SIMULADOS (SEM "DESEMPENHO POR MATÉRIA", "QUESTÕES" RENOMEADO, SEM CARDS FIXOS DE SIMULADO ONLINE) ---
       viewRevisoes() {
         const dueAll = SRSEngine.getDueQuestions(false);
         const duePrio = SRSEngine.getDueQuestions(true);
@@ -3902,6 +3961,101 @@
         `;
       },
 
+      normalizeSimuladoObject(ex, selRole = 'AGENTE_ADMINISTRATIVO') {
+        const rawQs = Array.isArray(ex?.questions)
+          ? ex.questions
+          : Array.isArray(ex?.questoes)
+            ? ex.questoes
+            : null;
+
+        if (!ex || !Array.isArray(rawQs) || !rawQs.length) {
+          throw new Error('O JSON do simulado deve conter um array "questions" ou "questoes" com ao menos 1 questão.');
+        }
+
+        const explicitRole = normalizeRoleCode(ex.cargo || ex.roleCode || ex.roleId || selRole);
+        const roleId = explicitRole === 'ace' ? 'ace' : explicitRole === 'ag_adm' ? 'ag_adm' : 'all';
+        const roleCode = roleId === 'ace'
+          ? 'AGENTE_COMBATE_ENDEMIAS'
+          : roleId === 'ag_adm'
+            ? 'AGENTE_ADMINISTRATIVO'
+            : 'GERAL';
+
+        const pesosMap = (ex.pesosDisciplinas && typeof ex.pesosDisciplinas === 'object') ? ex.pesosDisciplinas : {};
+        const countByDiscLabel = {};
+        rawQs.forEach((rq) => {
+          const lbl = String(rq.disciplina || rq.discipline || '').trim();
+          if (lbl) countByDiscLabel[lbl] = (countByDiscLabel[lbl] || 0) + 1;
+        });
+
+        const letterMap = { A: 0, B: 1, C: 2, D: 3, E: 4 };
+        const matchedDisc = (discLabel) => {
+          const clean = String(discLabel || '').trim().toLowerCase();
+          if (!clean) return '';
+          const found = getAllDisciplines('all').find((d) =>
+            String(d.short || '').toLowerCase() === clean ||
+            String(d.name || '').toLowerCase().includes(clean)
+          );
+          return found ? found.id : '';
+        };
+
+        const questions = rawQs.map((q, i) => {
+          if (!q || !q.enunciado) {
+            throw new Error(`Questão #${i + 1} do simulado sem "enunciado".`);
+          }
+          const opts = Array.isArray(q.opcoes)
+            ? q.opcoes.map((o) => String(o).trim())
+            : Array.isArray(q.alternativas)
+              ? q.alternativas.map((o) => String(o).trim())
+              : (q.alternativas && typeof q.alternativas === 'object')
+                ? ['A', 'B', 'C', 'D', 'E'].filter((k) => q.alternativas[k] !== undefined).map((k) => String(q.alternativas[k]).trim())
+                : [];
+
+          if (opts.length < 2) {
+            throw new Error(`Questão #${i + 1} do simulado deve ter ao menos 2 alternativas em "opcoes" ou "alternativas".`);
+          }
+
+          let ans = q.respostaCorreta !== undefined ? q.respostaCorreta : q.gabarito;
+          if (typeof ans === 'string') {
+            const up = ans.trim().toUpperCase();
+            ans = letterMap[up] !== undefined ? letterMap[up] : Number(up);
+          }
+          ans = Number(ans);
+          if (Number.isNaN(ans) || ans < 0 || ans >= opts.length) {
+            throw new Error(`Questão #${i + 1}: "respostaCorreta" ou "gabarito" inválido.`);
+          }
+
+          const discLabel = String(q.disciplina || q.discipline || '').trim();
+          let weight = Number(q.weight);
+          if (!weight || Number.isNaN(weight)) {
+            const totalDiscPts = Number(pesosMap[discLabel]);
+            const qInDisc = countByDiscLabel[discLabel] || 1;
+            weight = (!Number.isNaN(totalDiscPts) && totalDiscPts > 0) ? (totalDiscPts / qInDisc) : 1;
+          }
+
+          return {
+            id: q.id || uid(`q_${i}`),
+            tipo: 'multiple_choice',
+            disciplineId: q.disciplineId || matchedDisc(discLabel),
+            weight,
+            topicoRef: q.topicoRef || q.assunto || discLabel || `Q${i + 1}`,
+            enunciado: String(q.enunciado).trim(),
+            opcoes: opts,
+            respostaCorreta: ans,
+            fundamentacao: (q.fundamentacao || q.justificativa) ? String(q.fundamentacao || q.justificativa).trim() : '',
+            dicaBanca: q.dicaBanca ? String(q.dicaBanca).trim() : ''
+          };
+        });
+
+        return {
+          id: ex.id || uid('exam_json'),
+          roleId,
+          roleCode,
+          title: ex.title || ex.titulo || `Simulado JSON (${questions.length}q)`,
+          durationMin: Number(ex.durationMin || ex.duracaoMinutos) || (roleId === 'ace' ? 210 : 180),
+          questions
+        };
+      },
+
       openImportSimuladoJsonModal() {
         Modal.open(`
           <div class="space-y-4">
@@ -3910,11 +4064,11 @@
               <button type="button" onclick="Modal.close()" class="text-slate-400 font-bold">✕</button>
             </div>
             <p class="text-xs text-slate-500 leading-relaxed">
-              Importe um arquivo <code>.json</code> ou cole o JSON do simulado para disponibilizá-lo em <strong>Cadernos &amp; Cartões-Resposta Salvos</strong> (Prova Online, Cartão Bolhas e PDF).
+              Importe um arquivo <code>.json</code> ou cole o JSON do simulado (aceita <code>questions</code> ou <code>questoes</code>, <code>alternativas</code>, <code>gabarito</code> e <code>justificativa</code>).
             </p>
             <div class="space-y-2.5">
               <div>
-                <label for="sim-json-cargo" class="block text-[11px] font-black text-slate-500 mb-1">Cargo:</label>
+                <label for="sim-json-cargo" class="block text-[11px] font-black text-slate-500 mb-1">Cargo padrão (se não vier no JSON):</label>
                 <select id="sim-json-cargo" name="sim-json-cargo" class="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-bold">
                   <option value="AGENTE_ADMINISTRATIVO">🏢 AGENTE_ADMINISTRATIVO</option>
                   <option value="AGENTE_COMBATE_ENDEMIAS">🦟 AGENTE_COMBATE_ENDEMIAS</option>
@@ -3927,7 +4081,7 @@
                   <input id="sim-json-file" name="sim-json-file" type="file" accept=".json" class="hidden" onchange="App.handleSimuladoFileInput(this.files?.[0])" />
                 </label>
               </div>
-              <textarea id="sim-json-raw" name="sim-json-raw" rows="7" placeholder='{"title":"Simulado IBAM","durationMin":180,"questions":[{"weight":2,"enunciado":"...","opcoes":["A","B","C","D"],"respostaCorreta":0,"fundamentacao":"..."}]}' class="w-full p-3 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-mono"></textarea>
+              <textarea id="sim-json-raw" name="sim-json-raw" rows="7" placeholder='{"titulo":"Simulado IBAM","questoes":[...]}' class="w-full p-3 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-mono"></textarea>
             </div>
             <button type="button" onclick="App.saveSimuladoFromModal()" class="w-full py-3 rounded-2xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-black shadow">✅ Salvar Simulado</button>
           </div>
@@ -3953,33 +4107,10 @@
           const parsed = JSON.parse(rawTxt);
           const selRole = document.getElementById('sim-json-cargo')?.value || 'AGENTE_ADMINISTRATIVO';
 
-          (Array.isArray(parsed) ? parsed : [parsed]).forEach((ex) => {
-            if (!ex || !Array.isArray(ex.questions) || !ex.questions.length) {
-              throw new Error('O JSON do simulado deve conter um array "questions" com ao menos 1 questão.');
-            }
-            const explicitRole = normalizeRoleCode(ex.cargo || ex.roleCode || ex.roleId || selRole);
-            const roleId = explicitRole === 'ace' ? 'ace' : explicitRole === 'ag_adm' ? 'ag_adm' : 'all';
-            const roleCode = roleId === 'ace' ? 'AGENTE_COMBATE_ENDEMIAS' : roleId === 'ag_adm' ? 'AGENTE_ADMINISTRATIVO' : 'GERAL';
-
-            state.customExams.unshift({
-              id: ex.id || uid('exam_json'),
-              roleId,
-              roleCode,
-              title: ex.title || `Simulado JSON (${ex.questions.length}q)`,
-              durationMin: Number(ex.durationMin) || (roleId === 'ace' ? 210 : 180),
-              questions: ex.questions.map((q, i) => ({
-                id: q.id || uid(`q_${i}`),
-                tipo: 'multiple_choice',
-                disciplineId: q.disciplineId || '',
-                weight: Number(q.weight) || 1,
-                topicoRef: q.topicoRef || `Q${i + 1}`,
-                enunciado: q.enunciado,
-                opcoes: q.opcoes || [],
-                respostaCorreta: Number(q.respostaCorreta) || 0,
-                fundamentacao: q.fundamentacao || '',
-                dicaBanca: q.dicaBanca || ''
-              }))
-            });
+          const list = Array.isArray(parsed) ? parsed : [parsed];
+          list.forEach((ex) => {
+            const normalizedExam = this.normalizeSimuladoObject(ex, selRole);
+            state.customExams.unshift(normalizedExam);
           });
 
           persistState(true, isAdminUser());
@@ -3997,7 +4128,6 @@
         Player.openQueue('simulado', pool, '🎯 Treino Rápido');
       },
 
-      // --- ABA IMPORTAR: LOTE EXCLUSIVO POR DISCIPLINA / FAIXA DE TRILHAS OU ENVIO INDIVIDUAL ---
       viewImportar() {
         const discs = getAllDisciplines(state.selectedRole || 'all');
         const draft = this.importDraft;
@@ -4024,7 +4154,7 @@
               <div>
                 <h2 class="font-black text-base">📦 Importar Questões JSON em Lote (Somente por Disciplina / Faixa de Trilhas)</h2>
                 <p class="text-xs text-slate-500">
-                  Para evitar erros de roteamento, o lote exige <strong>Disciplina</strong> e corresponde às trilhas do caderno (ex.: <code>1 a 9</code>, <code>10 a 18</code>). Se não houver trilhas na faixa/disciplina, utilize o <strong>envio individual</strong> dentro da trilha desejada.
+                  Selecione a <strong>Disciplina</strong> e a faixa correspondente às trilhas do caderno (ex.: <code>1 a 9</code>, <code>10 a 18</code>). Aceita arquivos nomeados como <code>trilha_01_questoes_ibam.json</code>, <code>trilha_02_questoes_ibam.json</code> etc. Se preferir, envie individualmente dentro da trilha.
                 </p>
               </div>
 
@@ -4080,7 +4210,7 @@
               <div id="docx-dropzone" class="border-2 border-dashed border-indigo-300 dark:border-indigo-700 rounded-2xl p-6 text-center bg-indigo-50/40 dark:bg-indigo-950/20 cursor-pointer">
                 <input id="docx-input" name="docx-input" type="file" accept=".docx" multiple class="hidden" onchange="App.handleDocxFiles(this.files)" />
                 <p class="text-xs sm:text-sm font-black">📄 Clique ou arraste um ou mais arquivos .docx aqui</p>
-                <p class="text-[11px] text-slate-400 mt-1">Importa o conteúdo teórico limpo e preserva esquemas em texto com rolagem.</p>
+                <p class="text-[11px] text-slate-400 mt-1">Importa o conteúdo teórico limpo e preserva esquemas visuais/ASCII em blocos monoespaçados com rolagem.</p>
               </div>
               <details class="rounded-2xl border border-slate-200 dark:border-slate-800 p-3">
                 <summary class="text-xs font-extrabold cursor-pointer">✍️ Ou colar texto manualmente</summary>
@@ -4416,7 +4546,7 @@
                       <option value="AGENTE_COMBATE_ENDEMIAS" ${this.examImportRoleCode === 'AGENTE_COMBATE_ENDEMIAS' ? 'selected' : ''}>🦟 AGENTE_COMBATE_ENDEMIAS</option>
                     </select>
                   </div>
-                  <textarea id="mgr-exams-json" name="mgr-exams-json" rows="7" placeholder='{"title":"Simulado IBAM","durationMin":180,"questions":[{"weight":2,"enunciado":"...","opcoes":["A","B","C","D"],"respostaCorreta":0,"fundamentacao":"..."}]}' class="w-full p-3 rounded-2xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-mono"></textarea>
+                  <textarea id="mgr-exams-json" name="mgr-exams-json" rows="7" placeholder='{"titulo":"Simulado IBAM","questoes":[...]}' class="w-full p-3 rounded-2xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-mono"></textarea>
                   <button type="button" onclick="App.importExamFromJson()" class="px-4 py-2.5 rounded-xl bg-emerald-600 text-white text-xs font-black">🏆 Salvar Simulado JSON</button>
                 </div>
               `}
@@ -4468,33 +4598,13 @@
           const selRoleCode = normalizeRoleCode(document.getElementById('mgr-exam-cargo')?.value || this.examImportRoleCode);
 
           (Array.isArray(parsed) ? parsed : [parsed]).forEach((ex) => {
-            const explicitRole = normalizeRoleCode(ex.cargo || ex.roleCode || ex.roleId || selRoleCode);
-            const roleId = explicitRole === 'ace' ? 'ace' : 'ag_adm';
-            const roleCode = explicitRole === 'ace' ? 'AGENTE_COMBATE_ENDEMIAS' : 'AGENTE_ADMINISTRATIVO';
-            state.customExams.unshift({
-              id: ex.id || uid('exam_json'),
-              roleId,
-              roleCode,
-              title: ex.title || `Simulado JSON — ${roleCode}`,
-              durationMin: Number(ex.durationMin) || (roleId === 'ace' ? 210 : 180),
-              questions: (ex.questions || []).map((q, i) => ({
-                id: q.id || uid(`q_${i}`),
-                tipo: 'multiple_choice',
-                disciplineId: q.disciplineId || '',
-                weight: Number(q.weight) || 1,
-                topicoRef: q.topicoRef || `Q${i + 1}`,
-                enunciado: q.enunciado,
-                opcoes: q.opcoes || [],
-                respostaCorreta: Number(q.respostaCorreta) || 0,
-                fundamentacao: q.fundamentacao || '',
-                dicaBanca: q.dicaBanca || ''
-              }))
-            });
+            const normalizedExam = this.normalizeSimuladoObject(ex, selRoleCode);
+            state.customExams.unshift(normalizedExam);
           });
           persistState(true, true);
           showToast('Simulado salvo por cargo!', 'success');
           this.render();
-        } catch (e) { showToast('JSON inválido: ' + e.message, 'error'); }
+        } catch (e) { showToast('Erro no JSON do simulado: ' + e.message, 'error'); }
       },
 
       confirmDeleteCustomExam(examId) {
@@ -4534,7 +4644,6 @@
         }
       },
 
-      // --- CRIAR E ATUALIZAR DISCIPLINAS ---
       openNewDisciplineModal() {
         Modal.open(`
           <div class="space-y-3">
