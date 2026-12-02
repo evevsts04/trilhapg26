@@ -1,5 +1,5 @@
 // =========================================================================
-// 5. INDEXEDDB LOCAL, FIREBASE AUTH + FIRESTORE & CATÁLOGO COMPARTILHADO
+// 4. INDEXEDDB LOCAL, FIREBASE AUTH + FIRESTORE & CATÁLOGO COMPARTILHADO
 // =========================================================================
 const LocalDB = {
   dbName: 'TrilhaPG_IBAM_DB',
@@ -62,6 +62,7 @@ async function loadLocalState() {
       stats: { ...base.stats, ...(saved.stats || {}) },
       settings: { ...base.settings, ...(saved.settings || {}) },
       discStats: saved.discStats || {},
+      customDisciplines: Array.isArray(saved.customDisciplines) ? saved.customDisciplines : [],
       customExams: Array.isArray(saved.customExams) ? saved.customExams : [],
       examHistory: Array.isArray(saved.examHistory) ? saved.examHistory : []
     };
@@ -176,7 +177,6 @@ const CloudSync = {
         dadosRef.doc('meta').set(sanitizeFirestoreData({
           customDisciplines: state.customDisciplines || [],
           customExams: state.customExams || [],
-          seedDeleted: true,
           selectedRole: state.selectedRole || 'all',
           modoIntensivo: !!state.modoIntensivo,
           hasUnpublishedChanges: !!state.hasUnpublishedChanges,
@@ -380,7 +380,7 @@ const CloudSync = {
       await batch.commit();
     }
     await userRef.collection('ibam_dados').doc('meta').set(sanitizeFirestoreData({
-      customDisciplines: [], customExams: [], seedDeleted: true, selectedRole: 'all', modoIntensivo: false, hasUnpublishedChanges: false, settings: state.settings, updatedAt: Date.now()
+      customDisciplines: [], customExams: [], selectedRole: 'all', modoIntensivo: false, hasUnpublishedChanges: false, settings: state.settings, updatedAt: Date.now()
     }));
     await userRef.collection('ibam_dados').doc('resultados').set(sanitizeFirestoreData({
       progress: {}, srs: {}, errors: [], discStats: {}, examHistory: [], activeExamDraft: null, stats: state.stats, updatedAt: Date.now()

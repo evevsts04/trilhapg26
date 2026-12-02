@@ -1,5 +1,5 @@
 // =========================================================================
-// 11. PLAYER (LEITURA + MARCAÇÃO MANUAL + QUIZ / DISCURSIVAS / SIMULADOS)
+// 8. PLAYER (LEITURA + MARCAÇÃO MANUAL + QUIZ / DISCURSIVAS / SIMULADOS)
 // =========================================================================
 const Player = {
   mode: 'read',
@@ -231,7 +231,7 @@ const Player = {
       return;
     }
     this.stopTimer();
-    this.mode = 'trail_quiz'; this.trail = t; this.examMeta = null; this.title = `Quiz IBAM — ${t.title}`;
+    this.mode = 'trail_quiz'; this.trail = t; this.examMeta = null; this.title = `Quiz — ${t.title}`;
     this.questions = t.questions.map((q) => ({ ...q, trailId: t.id, disciplineId: t.disciplineId }));
     this.qIndex = 0; this.hits = 0; this.objectiveTotal = 0; this.answered = false; this.discursiveState = {};
     document.getElementById('player-exam-timer').classList.add('hidden');
@@ -288,24 +288,16 @@ const Player = {
           <button type="button" onclick="Modal.close()" class="text-slate-400 font-bold">✕</button>
         </div>
         <p class="text-xs text-slate-500 leading-relaxed">
-          Cole o gabarito oficial de uma prova impressa ou PDF externo (ex.: <code>1-A, 2-B, 3-C, 4-D</code>, <code>1. B</code> ou <code>ABCD...</code>; use <code>X</code> ou <code>*</code> para questão anulada) e preencha suas bolhas para calcular a nota de 0 a 100 na hora.
+          Cole o gabarito oficial de uma prova impressa ou PDF externo (ex.: <code>1-A, 2-B, 3-C, 4-D</code>, <code>1. B</code> ou <code>ABCD...</code>; use <code>X</code> ou <code>*</code> para anulada) e preencha suas bolhas para calcular a nota de 0 a 100 na hora.
         </p>
         <div class="space-y-2.5">
-          <input id="qk-title" name="qk-title" placeholder="Título da Prova (ex: Prova IBAM Praia Grande 2026)" class="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-bold" />
-          <div class="grid grid-cols-3 gap-2">
+          <input id="qk-title" name="qk-title" placeholder="Título da Prova" class="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-bold" />
+          <div class="grid grid-cols-2 gap-2">
             <div>
               <label for="qk-opts" class="text-[10px] font-extrabold text-slate-400 block mb-1">Alternativas</label>
               <select id="qk-opts" name="qk-opts" class="w-full px-2.5 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-bold">
                 <option value="4" selected>4 (A - D)</option>
                 <option value="5">5 (A - E)</option>
-              </select>
-            </div>
-            <div>
-              <label for="qk-profile" class="text-[10px] font-extrabold text-slate-400 block mb-1">Pontuação</label>
-              <select id="qk-profile" name="qk-profile" class="w-full px-2.5 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-bold">
-                <option value="simple">Simples (0-100)</option>
-                <option value="ag_adm">IBAM Ag. Adm (30q)</option>
-                <option value="ace">IBAM ACE (40q)</option>
               </select>
             </div>
             <div>
@@ -323,7 +315,7 @@ const Player = {
           </div>
           <label class="flex items-center gap-2 text-xs font-bold text-slate-600 dark:text-slate-300 cursor-pointer">
             <input id="qk-save" name="qk-save" type="checkbox" checked class="accent-indigo-600" />
-            <span>Salvar este gabarito na lista de Cadernos de Simulados</span>
+            <span>Salvar este gabarito em Cadernos &amp; Cartões-Resposta Salvos</span>
           </label>
         </div>
         <button type="button" onclick="Player.createAndOpenQuickKey()" class="w-full py-3 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black shadow">🔘 Abrir Cartão-Resposta de Bolhas</button>
@@ -335,12 +327,11 @@ const Player = {
     try {
       const title = document.getElementById('qk-title').value;
       const opts = Number(document.getElementById('qk-opts').value) || 4;
-      const profile = document.getElementById('qk-profile').value;
       const timerMin = Number(document.getElementById('qk-timer').value) || 0;
       const raw = document.getElementById('qk-raw').value;
       const shouldSave = document.getElementById('qk-save').checked;
 
-      const examObj = IBAMTheoryEngine.parseExternalAnswerKey(raw, opts, profile, title, timerMin);
+      const examObj = IBAMTheoryEngine.parseExternalAnswerKey(raw, opts, title, timerMin);
       if (shouldSave) {
         state.customExams.unshift(examObj);
         persistState(true, isAdminUser());
@@ -396,7 +387,7 @@ const Player = {
         const q = this.questions[i];
         const chosen = this.userAnswers[i];
         const num = String(i + 1).padStart(2, '0');
-        const discShort = isQuickExternal ? '' : getDiscipline(q.disciplineId).short;
+        const discShort = isQuickExternal ? '' : (q.disciplineId ? getDiscipline(q.disciplineId).short : '');
         html += `
           <div class="flex items-center justify-between gap-2 px-3 py-2 rounded-xl border ${chosen !== undefined ? 'bg-indigo-50/60 dark:bg-indigo-950/30 border-indigo-200 dark:border-indigo-800/70' : 'bg-slate-50/70 dark:bg-slate-800/50 border-slate-200/70 dark:border-slate-700/60'}">
             <div class="flex items-center gap-2 min-w-0">
@@ -611,7 +602,7 @@ const Player = {
 
         ${qCount > 0 ? `
           <button type="button" onclick="Player.openTrailQuiz('${t.id}')" class="w-full py-4 rounded-2xl bg-indigo-600 hover:bg-indigo-700 text-white font-black text-sm shadow-lg transition">
-            🎯 Ir para Fase 2: Quiz Banca IBAM (${qCount} ${qCount === 1 ? 'questão' : 'questões'}) →
+            🎯 Ir para Fase 2: Quiz (${qCount} ${qCount === 1 ? 'questão' : 'questões'}) →
           </button>
         ` : `
           <div class="bg-white dark:bg-slate-900 rounded-2xl border border-dashed border-slate-300 dark:border-slate-700 p-4 flex flex-wrap items-center justify-between gap-3">
@@ -693,7 +684,7 @@ const Player = {
             <div class="p-3.5 rounded-xl bg-white/95 dark:bg-slate-900/95 border border-emerald-200 dark:border-emerald-800 text-xs leading-relaxed whitespace-pre-line">
               ${keyText ? escHtml(keyText) : 'Sem padrão de resposta cadastrado nesta questão.'}
             </div>
-            ${q.dicaBanca ? `<p class="text-xs font-bold text-amber-800 dark:text-amber-300">💡 Bizu IBAM: ${escHtml(q.dicaBanca)}</p>` : ''}
+            ${q.dicaBanca ? `<p class="text-xs font-bold text-amber-800 dark:text-amber-300">💡 Bizu: ${escHtml(q.dicaBanca)}</p>` : ''}
             <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
               <button type="button" onclick="Player.toggleDiscursiveCompleted('${q.id}')" class="px-4 py-2.5 rounded-xl text-xs font-black ${rec.completed ? 'bg-emerald-600 text-white' : 'bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900'}">
                 ${rec.completed ? '✓ Revisada / Concluída' : 'Marcar como revisada / concluída'}
@@ -718,7 +709,7 @@ const Player = {
     const isDisc = !isExam && this.isDiscursiveQuestion(q);
     const total = this.questions.length;
     const pct = isExam ? Math.round((Object.keys(this.userAnswers).length / total) * 100) : Math.round((this.qIndex / total) * 100);
-    const d = getDiscipline(q.disciplineId);
+    const discShort = q.disciplineId ? getDiscipline(q.disciplineId).short : '';
     const prevChoice = isExam ? this.userAnswers[this.qIndex] : undefined;
     this.answered = !isExam ? false : prevChoice !== undefined;
 
@@ -778,10 +769,10 @@ const Player = {
         <div class="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 p-5 sm:p-6 shadow-sm space-y-4">
           <div class="flex flex-wrap items-center justify-between gap-2">
             <div class="flex flex-wrap items-center gap-1.5">
-              <span class="px-2.5 py-1 rounded-xl bg-slate-100 dark:bg-slate-800 text-[11px] font-extrabold">${escHtml(d.short)} • ${escHtml(q.topicoRef || q.examBlock || 'Tópico')}</span>
+              <span class="px-2.5 py-1 rounded-xl bg-slate-100 dark:bg-slate-800 text-[11px] font-extrabold">${escHtml([discShort, q.topicoRef || q.examBlock].filter(Boolean).join(' • ') || 'Questão')}</span>
               ${isExam && q.weight ? `<span class="px-2 py-0.5 rounded-lg bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 text-[10px] font-black">Peso ${q.weight}</span>` : ''}
             </div>
-            <span class="text-[11px] font-extrabold ${isDisc ? 'text-amber-700 dark:text-amber-300' : 'text-indigo-600 dark:text-indigo-400'}">${isDisc ? '✍️ Discursiva • IBAM' : '📝 Múltipla Escolha • IBAM'}</span>
+            <span class="text-[11px] font-extrabold ${isDisc ? 'text-amber-700 dark:text-amber-300' : 'text-indigo-600 dark:text-indigo-400'}">${isDisc ? '✍️ Discursiva' : '📝 Múltipla Escolha'}</span>
           </div>
           <p class="text-sm sm:text-base font-bold leading-relaxed">${escHtml(q.enunciado)}</p>
           ${optionsHtml}
@@ -807,7 +798,7 @@ const Player = {
     this.objectiveTotal++;
     const correctIdx = Number(q.respostaCorreta);
     const correct = Number(choiceIdx) === correctIdx;
-    recordDisciplinePerformance(q.disciplineId, correct);
+    if (q.disciplineId) recordDisciplinePerformance(q.disciplineId, correct);
 
     if (correct) {
       this.hits++; this.addXP(10);
@@ -842,7 +833,7 @@ const Player = {
       <div class="rounded-3xl border p-5 space-y-3 animate-fade-in ${correct ? 'bg-emerald-50 dark:bg-emerald-950/30 border-emerald-300 dark:border-emerald-800' : 'bg-rose-50 dark:bg-rose-950/30 border-rose-300 dark:border-rose-800'}">
         <p class="font-black text-sm ${correct ? 'text-emerald-700 dark:text-emerald-300' : 'text-rose-700 dark:text-rose-300'}">${correct ? `✅ Resposta Correta — Letra ${correctLetter}! (+10 XP)` : `❌ Gabarito: Letra ${correctLetter}`}</p>
         ${q.fundamentacao ? `<div class="text-xs bg-white/90 dark:bg-slate-900/90 p-3.5 rounded-2xl border border-slate-200/80 dark:border-slate-700 leading-relaxed"><span class="font-black text-indigo-600 block mb-1">📖 Fundamentação:</span>${escHtml(q.fundamentacao)}</div>` : ''}
-        ${q.dicaBanca ? `<p class="text-xs font-bold text-amber-800 dark:text-amber-300">💡 Bizu IBAM: ${escHtml(q.dicaBanca)}</p>` : ''}
+        ${q.dicaBanca ? `<p class="text-xs font-bold text-amber-800 dark:text-amber-300">💡 Bizu: ${escHtml(q.dicaBanca)}</p>` : ''}
         ${srsBar}
       </div>
     `;
@@ -871,14 +862,15 @@ const Player = {
         state.errors.push(q.id);
       }
 
-      if (!isQuickExternal) recordDisciplinePerformance(q.disciplineId, isCorrect);
-      if (!byDisc[q.disciplineId]) byDisc[q.disciplineId] = { total: 0, hits: 0, pts: 0, maxPts: 0, topics: {} };
-      const dEntry = byDisc[q.disciplineId];
+      if (!isQuickExternal && q.disciplineId) recordDisciplinePerformance(q.disciplineId, isCorrect);
+      const dKey = q.disciplineId || '_sem_materia';
+      if (!byDisc[dKey]) byDisc[dKey] = { total: 0, hits: 0, pts: 0, maxPts: 0, topics: {} };
+      const dEntry = byDisc[dKey];
       dEntry.total++;
       dEntry.maxPts += w;
       if (isCorrect) { dEntry.hits++; dEntry.pts += w; }
 
-      const tKey = q.topicoRef || q.examBlock || getDiscipline(q.disciplineId).short;
+      const tKey = q.topicoRef || q.examBlock || (q.disciplineId ? getDiscipline(q.disciplineId).short : 'Geral');
       if (!dEntry.topics[tKey]) dEntry.topics[tKey] = { hits: 0, total: 0, trailId: q.trailId || '' };
       dEntry.topics[tKey].total++;
       if (isCorrect) dEntry.topics[tKey].hits++;
@@ -898,13 +890,17 @@ const Player = {
     persistState(true);
 
     const weakAreas = Object.entries(byDisc)
+      .filter(([discId]) => discId !== '_sem_materia' || Object.keys(byDisc).length === 1)
       .map(([discId, st]) => {
         const dPct = st.maxPts > 0 ? Math.round((st.pts / st.maxPts) * 100) : (st.total ? Math.round((st.hits / st.total) * 100) : 0);
         const linkedTrail = (state.trails || []).find((t) => t.disciplineId === discId);
         const weakTopics = Object.entries(st.topics)
           .filter(([, tSt]) => tSt.total > 0 && (tSt.hits / tSt.total) < 0.7)
           .map(([tName, tSt]) => ({ name: tName, hits: tSt.hits, total: tSt.total, trailId: tSt.trailId || linkedTrail?.id || '' }));
-        return { discId, disc: getDiscipline(discId), dPct, st, linkedTrail, weakTopics };
+        const discObj = discId === '_sem_materia'
+          ? { id: '_sem_materia', short: 'Geral da Prova', icon: '📝' }
+          : getDiscipline(discId);
+        return { discId, disc: discObj, dPct, st, linkedTrail, weakTopics };
       })
       .sort((a, b) => a.dPct - b.dPct);
 
@@ -917,7 +913,7 @@ const Player = {
           <h2 class="font-black text-2xl sm:text-3xl text-indigo-600 dark:text-indigo-400">${normalizedScore} / 100 pontos</h2>
           <p class="text-xs font-extrabold text-slate-500">${hits} de ${total} acertos (${pctHits}%) • Pontuação ponderada: ${earnedPoints}/${possiblePoints} pts</p>
           <p class="text-xs font-extrabold ${approved ? 'text-emerald-600' : 'text-rose-600'}">
-            ${approved ? '✅ APROVADO na nota de corte IBAM (mínimo 50 pontos)!' : '⚠️ Abaixo da nota de corte IBAM (50 pontos).'}
+            ${approved ? '✅ APROVADO na referência de 50 pontos!' : '⚠️ Abaixo da referência de 50 pontos.'}
           </p>
 
           <div class="flex flex-wrap gap-2 pt-3">
@@ -931,7 +927,7 @@ const Player = {
           <div class="flex flex-wrap items-center justify-between gap-2">
             <div>
               <h3 class="font-black text-sm">🩺 Diagnóstico de Desempenho &amp; Plano de Revisão</h3>
-              <p class="text-[11px] text-slate-500">Onde você precisa estudar/revisar mais com base nos pesos e acertos deste simulado.</p>
+              <p class="text-[11px] text-slate-500">Onde você precisa revisar mais com base nos pesos e acertos deste simulado.</p>
             </div>
             <span class="px-2.5 py-1 rounded-xl bg-rose-100 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 text-[11px] font-black">
               ${priorityWeak.length} ponto(s) crítico(s) (&lt;70%)
@@ -946,7 +942,7 @@ const Player = {
                 <div class="p-3.5 rounded-2xl border ${isCrit ? 'border-rose-200 dark:border-rose-900/70 bg-rose-50/40 dark:bg-rose-950/20' : 'border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-800/40'} space-y-2 text-xs">
                   <div class="flex flex-wrap items-center justify-between gap-2">
                     <div class="flex items-center gap-2">
-                      <span>${item.disc.icon}</span>
+                      <span>${item.disc.icon || '📘'}</span>
                       <span class="font-black">${escHtml(item.disc.short)}</span>
                       <span class="text-[11px] font-bold text-slate-500">(${item.st.hits}/${item.st.total} acertos • ${item.st.pts}/${item.st.maxPts} pts)</span>
                     </div>
@@ -960,16 +956,13 @@ const Player = {
                       ⚠️ Assuntos a revisar: ${item.weakTopics.map((wt) => `${escHtml(wt.name)} (${wt.hits}/${wt.total})`).join(' • ')}
                     </p>
                   ` : ''}
-                  <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
-                    <span class="text-[11px] text-slate-500">
-                      ${targetTrail ? `Trilha vinculada: <strong>${escHtml(targetTrail.title)}</strong>` : 'Nenhuma trilha cadastrada ainda para esta disciplina.'}
-                    </span>
-                    ${targetTrail ? `
+                  ${targetTrail ? `
+                    <div class="flex justify-end pt-1">
                       <button type="button" onclick="Player.openTrailRead('${targetTrail.id}')" class="px-3 py-1.5 rounded-xl ${isCrit ? 'bg-rose-600 text-white' : 'bg-indigo-600 text-white'} text-[11px] font-black">
                         📖 Estudar Trilha
                       </button>
-                    ` : `<button type="button" onclick="Player.close(); App.importDestDisc='${item.discId}'; App.setTab('importar');" class="px-3 py-1.5 rounded-xl bg-slate-200 dark:bg-slate-700 text-[11px] font-black">📥 Importar Trilha</button>`}
-                  </div>
+                    </div>
+                  ` : ''}
                 </div>
               `;
             }).join('')}
@@ -1006,10 +999,11 @@ const Player = {
                 const ok = chosen !== undefined && Number(chosen) === Number(q.respostaCorreta);
                 const corrL = String.fromCharCode(65 + Number(q.respostaCorreta));
                 const chosL = chosen !== undefined ? String.fromCharCode(65 + Number(chosen)) : 'Branco';
+                const discLabel = q.disciplineId ? getDiscipline(q.disciplineId).short : (q.topicoRef || 'Geral');
                 return `
                   <div class="p-3 rounded-2xl border ${ok ? 'border-emerald-200 dark:border-emerald-900/50 bg-emerald-50/30' : 'border-rose-200 dark:border-rose-900/50 bg-rose-50/30'} text-xs space-y-1">
                     <div class="flex justify-between font-black">
-                      <span>Q${i + 1} • ${escHtml(getDiscipline(q.disciplineId).short)}</span>
+                      <span>Q${i + 1} • ${escHtml(discLabel)}</span>
                       <span class="${ok ? 'text-emerald-600' : 'text-rose-600'}">Marcada: ${chosL} | Gabarito: ${corrL}</span>
                     </div>
                     <p class="font-bold">${escHtml(q.enunciado)}</p>
@@ -1105,19 +1099,18 @@ window.addEventListener('keydown', (e) => {
 });
 
 // =========================================================================
-// 12. CONTROLADOR PRINCIPAL (PLANEJAMENTO 80/20 SEM QUADRO %, MODO INTENSIVO,
-//     IMPORTAÇÃO .DOCX / JSON, SIMULADOS, SRS, ERROS E GRÁFICOS DE EVOLUÇÃO)
+// 9. CONTROLADOR PRINCIPAL (MODO INTENSIVO, IMPORTAÇÃO .DOCX / JSON,
+//    SIMULADOS VIA JSON, CARTÃO BOLHAS, SRS, ERROS E GRÁFICOS DE EVOLUÇÃO)
 // =========================================================================
 const App = {
   tab: 'trilhas',
   selectedDiscId: null,
   revSubTab: 'simulados',
   mgrSubTab: 'json_trails',
-  showVerticalSyllabus: false,
   bankFilterDisc: 'all',
   bankOnlyPriority: false,
   importDraft: null,
-  importDestDisc: 'portugues',
+  importDestDisc: '',
   importSplitLarge: false,
   batchSummary: null,
   examImportRoleCode: 'AGENTE_ADMINISTRATIVO',
@@ -1157,7 +1150,7 @@ const App = {
     state.modoIntensivo = !state.modoIntensivo;
     persistState(true);
     showToast(state.modoIntensivo
-      ? `🔥 Modo Intensivão ATIVADO! Meta diária: ${getDailyTargetQuestions()} questões + prioridade 80/20.`
+      ? `🔥 Modo Intensivão ATIVADO! Meta diária: ${getDailyTargetQuestions()} questões.`
       : '📘 Modo Intensivão desativado.',
     state.modoIntensivo ? 'warn' : 'info');
     this.render();
@@ -1214,99 +1207,6 @@ const App = {
     else root.innerHTML = this.viewAjustes();
   },
 
-  renderStrategic8020Panel(roleId) {
-    const cd = getExamCountdown();
-    const intensive = isIntensiveMode();
-    const recs = getRecommendedTrails8020(roleId, 4);
-    const dailyGoal = getDailyTargetQuestions();
-    const doneToday = (state.stats?.todayDate === todayISO(0)) ? (state.stats?.todayCount || 0) : 0;
-
-    return `
-      <div class="bg-white dark:bg-slate-900 rounded-3xl border ${intensive ? 'border-amber-400 dark:border-amber-600' : 'border-slate-200 dark:border-slate-800'} p-5 space-y-4 shadow-sm">
-        <div class="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <div class="flex flex-wrap items-center gap-2">
-              <span class="px-2.5 py-1 rounded-xl bg-indigo-100 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 text-[11px] font-black">
-                📅 Prova IBAM: 21/02/2027 • ${cd.daysRemaining} dia(s) (${cd.weeksRemaining} sem.)
-              </span>
-              <span class="px-2.5 py-1 rounded-xl ${intensive ? 'bg-amber-400 text-slate-950' : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'} text-[11px] font-black">
-                ${intensive ? '🔥 Modo Intensivão ATIVO' : '📘 Modo Intensivão: Desativado'}
-              </span>
-            </div>
-            <h3 class="font-black text-base mt-1.5">🎯 Planejamento Estratégico 80/20 — Praia Grande</h3>
-            <p class="text-xs text-slate-500">
-              Meta diária: <strong>${doneToday}/${dailyGoal}</strong> questões • Priorização automática dos tópicos de maior incidência da banca IBAM.
-            </p>
-          </div>
-          <button type="button" onclick="App.toggleIntensiveMode()" class="px-4 py-2.5 rounded-2xl text-xs font-black transition ${intensive ? 'bg-amber-500 hover:bg-amber-600 text-slate-950 shadow' : 'bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900'}">
-            ${intensive ? '🔥 Desativar Intensivão' : '🔥 Ativar Modo Intensivão'}
-          </button>
-        </div>
-
-        <div class="space-y-2">
-          <p class="text-xs font-black text-slate-600 dark:text-slate-300">📌 Próximas Trilhas Prioritárias (80/20):</p>
-          ${recs.length === 0
-            ? '<p class="text-xs text-slate-400">Importe ou cadastre trilhas (1 a 63) para receber sugestões automáticas 80/20.</p>'
-            : `<div class="grid grid-cols-1 md:grid-cols-2 gap-2.5">
-                ${recs.map(({ trail, score, mastered, srsDue }) => `
-                  <div class="p-3 rounded-2xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200/80 dark:border-slate-700/70 flex items-center justify-between gap-2 text-xs">
-                    <div class="min-w-0">
-                      <div class="flex items-center gap-1.5">
-                        <span class="px-2 py-0.5 rounded bg-indigo-100 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 text-[10px] font-black">${escHtml(getDiscipline(trail.disciplineId).short)}</span>
-                        <span class="text-[10px] font-extrabold text-slate-400">Prioridade ${score}</span>
-                        ${srsDue > 0 ? `<span class="px-1.5 py-0.5 rounded bg-orange-100 text-orange-700 text-[10px] font-black">${srsDue} SRS</span>` : ''}
-                      </div>
-                      <p class="font-black truncate mt-1">${escHtml(trail.title)}</p>
-                    </div>
-                    <button type="button" onclick="Player.openTrailRead('${trail.id}')" class="px-3 py-2 rounded-xl bg-indigo-600 text-white text-[11px] font-black shrink-0">${mastered ? 'Revisar' : 'Estudar'}</button>
-                  </div>
-                `).join('')}
-              </div>`
-          }
-        </div>
-      </div>
-    `;
-  },
-
-  renderVerticalSyllabusCard(roleId) {
-    const activeRole = roleId === 'ace' ? 'ace' : 'ag_adm';
-    const items = PRAIA_GRANDE_SYLLABUS[activeRole] || [];
-    const coveredCount = items.filter((it) => state.trails.some((t) => t.disciplineId === it.discId)).length;
-    const pct = items.length ? Math.round((coveredCount / items.length) * 100) : 0;
-
-    return `
-      <div class="bg-white dark:bg-slate-900 rounded-3xl border border-indigo-200 dark:border-indigo-800/80 p-5 space-y-3 shadow-sm">
-        <div class="flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <h3 class="font-black text-sm">📌 Edital Verticalizado — Praia Grande (${activeRole === 'ace' ? 'ACE' : 'Agente Administrativo'})</h3>
-            <p class="text-[11px] text-slate-500">${coveredCount} de ${items.length} eixos do edital com trilhas cadastradas (${pct}%)</p>
-          </div>
-          <button type="button" onclick="App.showVerticalSyllabus=false; App.render();" class="px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 text-xs font-extrabold">Fechar</button>
-        </div>
-        <div class="space-y-1.5">
-          ${items.map((it) => {
-            const d = getDiscipline(it.discId);
-            const dTrails = state.trails.filter((t) => t.disciplineId === it.discId);
-            const doneTrails = dTrails.filter((t) => state.progress[t.id]?.mastered).length;
-            const hasTrail = dTrails.length > 0;
-            return `
-              <div class="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 flex items-center justify-between gap-2 text-xs">
-                <div class="flex items-start gap-2 min-w-0">
-                  <span class="shrink-0">${hasTrail ? (doneTrails === dTrails.length ? '✅' : '📘') : '⬜'}</span>
-                  <div class="min-w-0">
-                    <p class="font-extrabold truncate">${escHtml(it.topic)}</p>
-                    <p class="text-[10px] text-slate-400">${escHtml(d.short)} • ${dTrails.length} trilha(s) (${doneTrails} concluída(s))</p>
-                  </div>
-                </div>
-                <button type="button" onclick="App.openDiscipline('${it.discId}')" class="px-2.5 py-1 rounded-lg bg-indigo-50 dark:bg-indigo-950/50 text-indigo-700 dark:text-indigo-300 text-[10px] font-black shrink-0">Abrir</button>
-              </div>
-            `;
-          }).join('')}
-        </div>
-      </div>
-    `;
-  },
-
   viewTrilhas() {
     const currentRole = state.selectedRole || 'all';
     const discs = getAllDisciplines(currentRole);
@@ -1316,6 +1216,8 @@ const App = {
     const mastered = visibleTrails.filter((t) => state.progress[t.id]?.mastered).length;
     const pct = visibleTrails.length ? Math.round((mastered / visibleTrails.length) * 100) : 0;
     const draft = state.activeExamDraft;
+    const cd = getExamCountdown();
+    const intensive = isIntensiveMode();
 
     return `
       <div class="space-y-4 animate-fade-in">
@@ -1345,20 +1247,17 @@ const App = {
             ${ROLES.map((r) => `<button type="button" onclick="App.setRole('${r.id}')" class="px-3 py-1.5 rounded-xl text-xs font-extrabold transition ${currentRole === r.id ? 'bg-indigo-600 text-white shadow-sm' : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'}">${escHtml(r.label)}</button>`).join('')}
           </div>
           <div class="flex flex-wrap items-center gap-1.5">
-            <button type="button" onclick="App.showVerticalSyllabus=!App.showVerticalSyllabus; App.render();" class="px-3 py-1.5 rounded-xl bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 text-xs font-black">📌 Edital Verticalizado</button>
+            <button type="button" onclick="App.toggleIntensiveMode()" class="px-3 py-1.5 rounded-xl text-xs font-black ${intensive ? 'bg-amber-400 text-slate-950' : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200'}">${intensive ? '🔥 Intensivão: ATIVO' : '🔥 Intensivão'}</button>
             <button type="button" onclick="Player.openQuickKeyModal()" class="px-3 py-1.5 rounded-xl bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 text-xs font-black">🔘 Cartão Bolhas</button>
             <button type="button" onclick="App.tab='revisoes'; App.revSubTab='simulados'; App.render();" class="px-3 py-1.5 rounded-xl bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 text-xs font-black">🏆 Simulados</button>
           </div>
         </div>
 
-        ${this.renderStrategic8020Panel(currentRole)}
-        ${this.showVerticalSyllabus ? this.renderVerticalSyllabusCard(currentRole === 'ace' ? 'ace' : 'ag_adm') : ''}
-
         <div class="bg-gradient-to-br from-indigo-600 to-blue-700 text-white rounded-3xl p-5 shadow-md flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
-            <p class="text-[11px] font-bold uppercase tracking-wider text-indigo-200">TrilhaPG • Prefeitura de Praia Grande • Banca IBAM • Prova 21/02/2027</p>
-            <h2 class="font-black text-xl sm:text-2xl mt-0.5">Suas Trilhas Teóricas (1 a 63)</h2>
-            <p class="text-xs text-indigo-100 mt-1">${mastered} de ${visibleTrails.length} trilhas dominadas (${pct}%) • Todas as trilhas desbloqueadas</p>
+            <p class="text-[11px] font-bold uppercase tracking-wider text-indigo-200">TrilhaPG • ${cd.daysRemaining} dia(s) até 21/02/2027 • Meta: ${getDailyTargetQuestions()}q/dia</p>
+            <h2 class="font-black text-xl sm:text-2xl mt-0.5">Suas Trilhas Teóricas</h2>
+            <p class="text-xs text-indigo-100 mt-1">${mastered} de ${visibleTrails.length} trilhas dominadas (${pct}%)</p>
           </div>
           <div class="flex gap-2">
             <button type="button" onclick="App.openNewDisciplineModal()" class="px-3.5 py-2.5 rounded-2xl bg-white/15 hover:bg-white/25 text-xs font-extrabold backdrop-blur">+ Nova Matéria</button>
@@ -1366,38 +1265,43 @@ const App = {
           </div>
         </div>
 
-        <div class="responsive-grid-3 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
-          ${discs.map((d) => {
-            const list = state.trails.filter((t) => t.disciplineId === d.id).sort((a, b) => (a.order || 0) - (b.order || 0));
-            const done = list.filter((t) => state.progress[t.id]?.mastered).length;
-            const p = list.length ? Math.round((done / list.length) * 100) : 0;
-            const isCustom = (state.customDisciplines || []).some((c) => c.id === d.id);
-            const roleTag = Array.isArray(d.roles) && d.roles.length === 1 ? (d.roles[0] === 'ag_adm' ? 'Ag. Adm' : 'ACE') : 'Comum';
-            const ds = state.discStats?.[d.id];
-            const accPct = ds && ds.answered > 0 ? Math.round((ds.correct / ds.answered) * 100) : null;
-            return `
-              <div onclick="App.openDiscipline('${d.id}')" class="cursor-pointer bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 hover:border-indigo-400 p-4 transition shadow-sm flex flex-col justify-between gap-3">
-                <div class="flex items-start justify-between gap-2">
-                  <div class="flex items-center gap-2.5 min-w-0">
-                    <span class="w-9 h-9 rounded-xl bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-lg shrink-0">${d.icon || '📘'}</span>
-                    <div class="min-w-0">
-                      <div class="flex items-center gap-1.5"><h3 class="font-black text-sm truncate">${escHtml(d.short)}</h3><span class="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-[9px] font-black text-slate-500">${roleTag}</span></div>
-                      <p class="text-[11px] text-slate-400 line-clamp-1">${escHtml(d.name)}</p>
+        ${discs.length === 0 ? `
+          <div class="bg-white dark:bg-slate-900 rounded-3xl border border-dashed border-slate-300 dark:border-slate-700 p-8 text-center space-y-3">
+            <p class="text-sm font-bold text-slate-500">Nenhuma matéria cadastrada ainda. Crie uma matéria para começar a importar suas apostilas (.docx) e questões (JSON).</p>
+            <button type="button" onclick="App.openNewDisciplineModal()" class="px-4 py-2.5 rounded-xl bg-indigo-600 text-white text-xs font-black">+ Criar Primeira Matéria</button>
+          </div>
+        ` : `
+          <div class="responsive-grid-3 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
+            ${discs.map((d) => {
+              const list = state.trails.filter((t) => t.disciplineId === d.id).sort((a, b) => (a.order || 0) - (b.order || 0));
+              const done = list.filter((t) => state.progress[t.id]?.mastered).length;
+              const p = list.length ? Math.round((done / list.length) * 100) : 0;
+              const ds = state.discStats?.[d.id];
+              const accPct = ds && ds.answered > 0 ? Math.round((ds.correct / ds.answered) * 100) : null;
+              return `
+                <div onclick="App.openDiscipline('${d.id}')" class="cursor-pointer bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 hover:border-indigo-400 p-4 transition shadow-sm flex flex-col justify-between gap-3">
+                  <div class="flex items-start justify-between gap-2">
+                    <div class="flex items-center gap-2.5 min-w-0">
+                      <span class="w-9 h-9 rounded-xl bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-lg shrink-0">${d.icon || '📘'}</span>
+                      <div class="min-w-0">
+                        <h3 class="font-black text-sm truncate">${escHtml(d.short)}</h3>
+                        <p class="text-[11px] text-slate-400 line-clamp-1">${escHtml(d.name)}</p>
+                      </div>
                     </div>
+                    <button type="button" onclick="event.stopPropagation(); App.confirmDeleteDiscipline('${d.id}')" class="text-rose-500 text-xs font-bold px-1.5" title="Excluir matéria">🗑️</button>
                   </div>
-                  ${isCustom ? `<button type="button" onclick="event.stopPropagation(); App.confirmDeleteDiscipline('${d.id}')" class="text-rose-500 text-xs font-bold px-1.5" title="Excluir matéria">🗑️</button>` : ''}
-                </div>
-                <div>
-                  <div class="flex justify-between text-[11px] font-extrabold mb-1">
-                    <span class="text-slate-500">${list.length} trilha(s) ${accPct !== null ? `• 🎯 ${accPct}%` : ''}</span>
-                    <span class="text-indigo-600 dark:text-indigo-400">${done}/${list.length} (${p}%)</span>
+                  <div>
+                    <div class="flex justify-between text-[11px] font-extrabold mb-1">
+                      <span class="text-slate-500">${list.length} trilha(s) ${accPct !== null ? `• 🎯 ${accPct}%` : ''}</span>
+                      <span class="text-indigo-600 dark:text-indigo-400">${done}/${list.length} (${p}%)</span>
+                    </div>
+                    <div class="h-1.5 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden"><div class="h-full bg-indigo-600" style="width:${p}%"></div></div>
                   </div>
-                  <div class="h-1.5 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden"><div class="h-full bg-indigo-600" style="width:${p}%"></div></div>
                 </div>
-              </div>
-            `;
-          }).join('')}
-        </div>
+              `;
+            }).join('')}
+          </div>
+        `}
       </div>
     `;
   },
@@ -1450,7 +1354,7 @@ const App = {
           `).join('')}
         </svg>
       `;
-    })() : `<p class="text-xs text-slate-400 py-6 text-center">Conclua ao menos 2 simulados/cartões para visualizar a curva de evolução semanal/por prova.</p>`;
+    })() : `<p class="text-xs text-slate-400 py-6 text-center">Conclua ao menos 2 simulados/cartões para visualizar a curva de evolução.</p>`;
 
     const discMetrics = discs.map((d) => {
       const st = state.discStats?.[d.id] || { answered: 0, correct: 0 };
@@ -1461,24 +1365,12 @@ const App = {
       return { d, st, dTrails, dDone, acc, isWeak };
     }).sort((a, b) => (b.isWeak ? 1 : 0) - (a.isWeak ? 1 : 0) || a.acc - b.acc);
 
-    const radarItems = roleTrails
-      .map((t) => {
-        const prog = state.progress?.[t.id] || {};
-        const best = Number(prog.bestScore || 0);
-        const discSt = state.discStats?.[t.disciplineId];
-        const discAcc = discSt && discSt.answered > 0 ? Math.round((discSt.correct / discSt.answered) * 100) : 50;
-        const scoreRisk = (prog.mastered ? 20 : 60) + (100 - Math.min(best || discAcc, 100)) + computeTrail8020Score(t) * 0.25;
-        return { trail: t, prog, best, discAcc, scoreRisk };
-      })
-      .sort((a, b) => b.scoreRisk - a.scoreRisk)
-      .slice(0, 5);
-
     return `
       <div class="space-y-4 animate-fade-in">
         <div class="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 p-5 flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h2 class="font-black text-xl">📈 Dashboard de Evolução — Praia Grande (21/02/2027)</h2>
-            <p class="text-xs text-slate-500">Métricas reais do seu desempenho • Isolamento ativo para perfil administrador.</p>
+            <h2 class="font-black text-xl">📈 Dashboard de Evolução</h2>
+            <p class="text-xs text-slate-500">Métricas reais do seu desempenho até 21/02/2027.</p>
           </div>
           <button type="button" onclick="App.toggleIntensiveMode()" class="px-4 py-2 rounded-xl text-xs font-black ${intensive ? 'bg-amber-400 text-slate-950' : 'bg-slate-100 dark:bg-slate-800'}">
             ${intensive ? '🔥 Intensivão: ATIVO' : '📘 Intensivão: INATIVO'}
@@ -1513,42 +1405,21 @@ const App = {
           </div>
         </div>
 
-        <div class="responsive-grid-2 grid grid-cols-1 lg:grid-cols-2 gap-4">
-          <div class="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 p-5 space-y-2">
-            <h3 class="font-black text-sm">📉 Evolução nas Provas &amp; Simulados (0–100)</h3>
-            <p class="text-[11px] text-slate-500">Linha tracejada indica nota de corte referência (50 pts).</p>
-            ${svgChartHtml}
-          </div>
-
-          <div class="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 p-5 space-y-3">
-            <h3 class="font-black text-sm">🧭 Radar de Revisão (Prioridade 80/20)</h3>
-            <p class="text-[11px] text-slate-500">Trilhas/assuntos com maior necessidade de revisão antes de 21/02/2027.</p>
-            ${radarItems.length === 0
-              ? '<p class="text-xs text-slate-400 py-4">Nenhuma trilha cadastrada ainda para compor o radar.</p>'
-              : `<div class="space-y-2">
-                  ${radarItems.map(({ trail, prog, discAcc }) => `
-                    <div class="p-3 rounded-2xl bg-slate-50 dark:bg-slate-800/70 flex items-center justify-between gap-2 text-xs">
-                      <div class="min-w-0">
-                        <p class="font-black truncate">${escHtml(trail.title)}</p>
-                        <p class="text-[10px] text-slate-400">${escHtml(getDiscipline(trail.disciplineId).short)} • ${prog.mastered ? 'Dominada' : 'Em andamento'} • Ref. ${discAcc}%</p>
-                      </div>
-                      <button type="button" onclick="Player.openTrailRead('${trail.id}')" class="px-3 py-1.5 rounded-xl bg-rose-600 text-white text-[11px] font-black shrink-0">Revisar Agora</button>
-                    </div>
-                  `).join('')}
-                </div>`
-            }
-          </div>
+        <div class="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 p-5 space-y-2">
+          <h3 class="font-black text-sm">📉 Evolução nas Provas &amp; Simulados (0–100)</h3>
+          <p class="text-[11px] text-slate-500">Linha tracejada indica nota de referência (50 pts).</p>
+          ${svgChartHtml}
         </div>
 
         <div class="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 p-5 space-y-3">
-          <h3 class="font-black text-sm">🎯 Desempenho por Disciplina (Pontos Fracos em Destaque)</h3>
-          <div class="space-y-2.5">
-            ${discMetrics.map(({ d, st, dTrails, dDone, acc, isWeak }) => {
-              return `
+          <h3 class="font-black text-sm">🎯 Desempenho por Matéria</h3>
+          ${discMetrics.length === 0 ? '<p class="text-xs text-slate-400">Nenhuma matéria cadastrada ainda.</p>' : `
+            <div class="space-y-2.5">
+              ${discMetrics.map(({ d, st, dTrails, dDone, acc, isWeak }) => `
                 <div class="p-3.5 rounded-2xl border ${isWeak ? 'border-rose-300 dark:border-rose-800 bg-rose-50/40 dark:bg-rose-950/20' : 'border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-800/40'} text-xs space-y-1.5">
                   <div class="flex flex-wrap items-center justify-between gap-2">
                     <div class="flex items-center gap-2">
-                      <span>${d.icon}</span>
+                      <span>${d.icon || '📘'}</span>
                       <span class="font-black">${escHtml(d.short)}</span>
                       ${isWeak ? '<span class="px-2 py-0.5 rounded bg-rose-600 text-white text-[10px] font-black">⚠️ Ponto Fraco</span>' : ''}
                     </div>
@@ -1558,9 +1429,9 @@ const App = {
                     <div class="h-full ${isWeak ? 'bg-rose-500' : 'bg-emerald-500'}" style="width:${st.answered > 0 ? acc : 0}%"></div>
                   </div>
                 </div>
-              `;
-            }).join('')}
-          </div>
+              `).join('')}
+            </div>
+          `}
         </div>
       </div>
     `;
@@ -1571,7 +1442,6 @@ const App = {
   viewDisciplineTrails(discId) {
     const d = getDiscipline(discId);
     const list = state.trails.filter((t) => t.disciplineId === discId).sort((a, b) => (a.order || 0) - (b.order || 0));
-    const isCustom = (state.customDisciplines || []).some((c) => c.id === discId);
 
     return `
       <div class="space-y-4 animate-fade-in">
@@ -1580,7 +1450,7 @@ const App = {
           <div class="flex flex-wrap items-center gap-2">
             ${list.length > 0 ? `<button type="button" onclick="App.exportDisciplineTrailsJson('${discId}')" class="px-3.5 py-2 rounded-xl bg-emerald-100 dark:bg-emerald-950/60 hover:bg-emerald-200 text-emerald-700 dark:text-emerald-300 text-xs font-extrabold">⬇️ Baixar JSON (${list.length})</button>` : ''}
             ${list.length > 0 ? `<button type="button" onclick="App.confirmDeleteAllTrailsInDisc('${discId}')" class="px-3.5 py-2 rounded-xl bg-rose-100 dark:bg-rose-950/60 hover:bg-rose-200 text-rose-700 dark:text-rose-300 text-xs font-extrabold">🗑️ Excluir Todas (${list.length})</button>` : ''}
-            ${isCustom ? `<button type="button" onclick="App.confirmDeleteDiscipline('${discId}')" class="px-3.5 py-2 rounded-xl bg-rose-50 dark:bg-rose-950/40 text-rose-600 text-xs font-extrabold">🗑️ Excluir Matéria</button>` : ''}
+            <button type="button" onclick="App.confirmDeleteDiscipline('${discId}')" class="px-3.5 py-2 rounded-xl bg-rose-50 dark:bg-rose-950/40 text-rose-600 text-xs font-extrabold">🗑️ Excluir Matéria</button>
             <button type="button" onclick="App.importDestDisc='${discId}'; App.setTab('importar');" class="px-3.5 py-2 rounded-xl bg-indigo-600 text-white text-xs font-extrabold">📥 Importar Apostila nesta Matéria</button>
           </div>
         </div>
@@ -1639,7 +1509,7 @@ const App = {
         </div>
         <div class="p-3 rounded-2xl bg-indigo-50/70 dark:bg-indigo-950/40 border border-indigo-200/70 dark:border-indigo-800/70 text-xs">
           <p class="font-black text-indigo-700 dark:text-indigo-300 truncate">${escHtml(t.title)}</p>
-          <p class="text-[11px] text-slate-500 mt-0.5">Questões atuais nesta trilha: <strong>${currentCount}</strong> • Suporta 1 ou vários .json (trilha_01.json ... trilha_63.json) e lote de trilhas.</p>
+          <p class="text-[11px] text-slate-500 mt-0.5">Questões atuais nesta trilha: <strong>${currentCount}</strong> • Suporta 1 ou vários .json e lote de trilhas.</p>
         </div>
         <div class="space-y-2.5">
           <div class="flex flex-wrap items-center justify-between gap-2">
@@ -1647,7 +1517,6 @@ const App = {
               📄 Selecionar arquivo(s) .json
               <input id="tq-json-file" name="tq-json-file" type="file" accept=".json" multiple class="hidden" onchange="App.handleBatchTrailJsonFiles(this.files, '${t.id}')" />
             </label>
-            <button type="button" onclick="App.fillSampleTrailQuestionsJson()" class="text-[11px] font-extrabold text-indigo-600 dark:text-indigo-400 underline">Inserir exemplo (objetivas + discursivas)</button>
           </div>
           <textarea id="tq-json-raw" name="tq-json-raw" rows="7" placeholder='Cole o JSON da trilha ou um lote de trilhas/questões...' class="w-full p-3 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-mono"></textarea>
           <div class="flex items-center gap-4 text-xs font-bold">
@@ -1672,10 +1541,10 @@ const App = {
       const exactId = state.trails.find((tr) => String(tr.id) === s);
       if (exactId) return exactId;
 
-      const mNum = s.match(/trilha[_\s-]*0*(\d{1,2})\b/i) || s.match(/^0*(\d{1,2})\b/);
+      const mNum = s.match(/trilha[_\s-]*0*(\d{1,3})\b/i) || s.match(/^0*(\d{1,3})\b/);
       if (mNum) {
         const num = Number(mNum[1]);
-        if (num >= 1 && num <= 63) {
+        if (num >= 1 && num <= 200) {
           const byNum = state.trails.find((tr) => {
             const orderNum = ApostilaParser.extractTrilhaOrderNum(tr.title);
             return orderNum === num || Number(tr.order) === num;
@@ -1850,40 +1719,6 @@ const App = {
     }
   },
 
-  fillSampleTrailQuestionsJson() {
-    const sample = {
-      trilhaNumero: 1,
-      questoesObjetivas: [
-        {
-          topicoRef: "Compreensão x Interpretação",
-          enunciado: "De acordo com as regras de leitura para provas da banca IBAM, assinale a alternativa CORRETA:",
-          opcoes: [
-            "A compreensão textual exige localizar o que está explicitamente declarado no texto ou reescrito por paráfrase.",
-            "A interpretação textual autoriza o candidato a utilizar opiniões pessoais mesmo contrariando o texto.",
-            "A compreensão e a interpretação representam operações mentais idênticas para a banca IBAM.",
-            "Na banca IBAM, respostas corretas dispensam qualquer âncora objetiva no texto-base."
-          ],
-          respostaCorreta: 0,
-          fundamentacao: "Compreender é decodificar o que está explicitamente escrito na superfície do texto ou por meio de sinônimos (paráfrase).",
-          dicaBanca: "Comandos como 'Segundo o texto' pedem compreensão; 'Infere-se' pede interpretação."
-        }
-      ],
-      questoesDiscursivas: [
-        {
-          topicoRef: "Compreensão x Interpretação",
-          enunciado: "Explique a diferença prática entre compreensão e interpretação textual na resolução de questões da banca IBAM.",
-          pontoChaveRevisao: [
-            "Compreensão: conteúdo explícito ou paráfrase fiel ao texto.",
-            "Interpretação: inferência lógica ancorada no texto, sem extrapolar para opiniões externas."
-          ],
-          dicaBanca: "Nunca invente dados não autorizados pelo texto-base."
-        }
-      ]
-    };
-    const box = document.getElementById('tq-json-raw');
-    if (box) box.value = JSON.stringify(sample, null, 2);
-  },
-
   saveTrailQuestionsFromJson(trailId) {
     try {
       const raw = (document.getElementById('tq-json-raw')?.value || '').trim();
@@ -1922,13 +1757,11 @@ const App = {
       <div class="space-y-5 animate-fade-in">
         <div class="flex flex-wrap gap-1.5 bg-white dark:bg-slate-900 p-1.5 rounded-2xl border border-slate-200 dark:border-slate-800 w-fit">
           <button type="button" onclick="App.revSubTab='simulados'; App.render();" class="px-3.5 py-2 rounded-xl text-xs font-extrabold ${this.revSubTab === 'simulados' ? 'bg-indigo-600 text-white' : 'text-slate-500'}">🏆 Simulados &amp; Cartão Bolhas</button>
-          <button type="button" onclick="App.revSubTab='stats'; App.render();" class="px-3.5 py-2 rounded-xl text-xs font-extrabold ${this.revSubTab === 'stats' ? 'bg-indigo-600 text-white' : 'text-slate-500'}">📊 Desempenho por Matéria</button>
           <button type="button" onclick="App.revSubTab='due'; App.render();" class="px-3.5 py-2 rounded-xl text-xs font-extrabold ${this.revSubTab === 'due' ? 'bg-indigo-600 text-white' : 'text-slate-500'}">🔄 Revisões SRS (${dueAll.length})</button>
           <button type="button" onclick="App.revSubTab='bank'; App.render();" class="px-3.5 py-2 rounded-xl text-xs font-extrabold ${this.revSubTab === 'bank' ? 'bg-indigo-600 text-white' : 'text-slate-500'}">📚 Banco (${questionBankCache.length})</button>
         </div>
 
         ${this.revSubTab === 'simulados' ? this.renderSimuladosSubTab() : ''}
-        ${this.revSubTab === 'stats' ? this.renderStatsSubTab() : ''}
 
         ${this.revSubTab === 'due' ? `
           <div class="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 p-6 space-y-4">
@@ -1953,7 +1786,10 @@ const App = {
               <button type="button" onclick="App.startSimulado()" class="px-4 py-2 rounded-xl bg-indigo-600 text-white text-xs font-black">🎯 Treino Rápido (10q)</button>
             </div>
             <div class="space-y-2 max-h-96 overflow-y-auto">
-              ${filteredBank.slice(0, 30).map((q) => `<div class="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 text-xs"><p class="font-black text-indigo-600">${escHtml(getDiscipline(q.disciplineId).short)}</p><p class="font-semibold">${escHtml(q.enunciado)}</p></div>`).join('')}
+              ${filteredBank.slice(0, 30).map((q) => {
+                const discShort = q.disciplineId ? getDiscipline(q.disciplineId).short : (q.topicoRef || 'Geral');
+                return `<div class="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 text-xs"><p class="font-black text-indigo-600">${escHtml(discShort)}</p><p class="font-semibold">${escHtml(q.enunciado)}</p></div>`;
+              }).join('')}
             </div>
           </div>
         ` : ''}
@@ -1993,54 +1829,15 @@ const App = {
           </button>
         </div>
 
-        <div class="responsive-grid-2 grid grid-cols-1 lg:grid-cols-2 gap-4">
-          <div class="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 p-5 space-y-3 shadow-sm flex flex-col justify-between">
-            <div class="space-y-2">
-              <div class="flex items-center justify-between">
-                <span class="px-2.5 py-1 rounded-xl bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 text-[11px] font-black">🏢 AGENTE_ADMINISTRATIVO</span>
-                <span class="text-xs font-extrabold text-slate-400">30q • 100 pontos</span>
-              </div>
-              <h3 class="font-black text-base">Simulado Oficial IBAM — Ag. Administrativo</h3>
-              <ul class="text-xs text-slate-500 space-y-1">
-                <li>• <strong>05q</strong> Língua Portuguesa (peso 2 = <strong>10 pts</strong>)</li>
-                <li>• <strong>05q</strong> Matemática (peso 2 = <strong>10 pts</strong>)</li>
-                <li>• <strong>05q</strong> Informática (peso 4 = <strong>20 pts</strong>)</li>
-                <li>• <strong>15q</strong> Conhecimentos Específicos (peso 4 = <strong>60 pts</strong>)</li>
-              </ul>
-            </div>
-            <div class="flex flex-wrap gap-2 pt-1">
-              <button type="button" onclick="App.launchFullExamFromBank('ag_adm', false)" class="flex-1 py-3 rounded-2xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-black shadow">▶ Prova Online (30q)</button>
-              <button type="button" onclick="App.launchFullExamFromBank('ag_adm', true)" class="px-3.5 py-3 rounded-2xl bg-slate-100 dark:bg-slate-800 text-xs font-black">🔘 Bolhas</button>
-            </div>
-          </div>
-
-          <div class="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 p-5 space-y-3 shadow-sm flex flex-col justify-between">
-            <div class="space-y-2">
-              <div class="flex items-center justify-between">
-                <span class="px-2.5 py-1 rounded-xl bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 text-[11px] font-black">🦟 AGENTE_COMBATE_ENDEMIAS</span>
-                <span class="text-xs font-extrabold text-slate-400">40q • 100 pontos</span>
-              </div>
-              <h3 class="font-black text-base">Simulado Oficial IBAM — Endemias (ACE)</h3>
-              <ul class="text-xs text-slate-500 space-y-1">
-                <li>• <strong>10q</strong> Língua Portuguesa (peso 2 = <strong>20 pts</strong>)</li>
-                <li>• <strong>05q</strong> Matemática (peso 2 = <strong>10 pts</strong>)</li>
-                <li>• <strong>05q</strong> Saúde Pública e SUS (peso 2 = <strong>10 pts</strong>)</li>
-                <li>• <strong>20q</strong> Conhecimentos Específicos (peso 3 = <strong>60 pts</strong>)</li>
-              </ul>
-            </div>
-            <div class="flex flex-wrap gap-2 pt-1">
-              <button type="button" onclick="App.launchFullExamFromBank('ace', false)" class="flex-1 py-3 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black shadow">▶ Prova Online (40q)</button>
-              <button type="button" onclick="App.launchFullExamFromBank('ace', true)" class="px-3.5 py-3 rounded-2xl bg-slate-100 dark:bg-slate-800 text-xs font-black">🔘 Bolhas</button>
-            </div>
-          </div>
-        </div>
-
         <div class="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 p-5 space-y-3">
           <div class="flex flex-wrap items-center justify-between gap-2">
             <h3 class="font-black text-sm">📦 Cadernos &amp; Cartões-Resposta Salvos (${customExams.length})</h3>
-            <button type="button" onclick="Player.openQuickKeyModal()" class="px-3 py-1.5 rounded-xl bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 text-xs font-extrabold">+ Colar Gabarito Avulso</button>
+            <div class="flex flex-wrap gap-2">
+              <button type="button" onclick="Player.openQuickKeyModal()" class="px-3 py-1.5 rounded-xl bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 text-xs font-extrabold">+ Colar Gabarito Avulso</button>
+              ${admin ? `<button type="button" onclick="App.tab='gerenciador'; App.mgrSubTab='json_exams'; App.render();" class="px-3 py-1.5 rounded-xl bg-indigo-100 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 text-xs font-extrabold">+ Importar Simulado JSON</button>` : ''}
+            </div>
           </div>
-          ${customExams.length === 0 ? '<p class="text-xs text-slate-400">Nenhum simulado ou cartão-resposta avulso salvo ainda.</p>' : `
+          ${customExams.length === 0 ? '<p class="text-xs text-slate-400">Nenhum simulado ou cartão-resposta salvo ainda. Importe um simulado em JSON no Gerenciador ou crie um cartão-resposta avulso.</p>' : `
             <div class="space-y-2">
               ${customExams.map((ex) => {
                 const cargoBadge = ex.roleCode === 'AGENTE_ADMINISTRATIVO'
@@ -2093,40 +1890,6 @@ const App = {
     `;
   },
 
-  launchFullExamFromBank(roleId, openAsBubbles = false) {
-    const exam = IBAMTheoryEngine.buildFullExamFromBank(roleId);
-    if (!exam || exam.questions.length === 0) { showToast('Importe questões (JSON) nas trilhas ou cadastre um simulado antes de iniciar.', 'warn'); return; }
-    if (openAsBubbles) Player.openBubbleSheet(exam, false);
-    else Player.openFullExam(exam);
-  },
-
-  renderStatsSubTab() {
-    const discs = getAllDisciplines(state.selectedRole || 'all');
-    let totalAnswered = 0, totalCorrect = 0;
-    const rows = discs.map((d) => {
-      const st = state.discStats?.[d.id] || { answered: 0, correct: 0 };
-      totalAnswered += st.answered; totalCorrect += st.correct;
-      return { d, st, acc: st.answered > 0 ? Math.round((st.correct / st.answered) * 100) : 0 };
-    });
-    const globalAcc = totalAnswered > 0 ? Math.round((totalCorrect / totalAnswered) * 100) : 0;
-
-    return `
-      <div class="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 p-5 sm:p-6 space-y-4">
-        <div class="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800">
-          <div><h2 class="font-black text-lg">📊 Desempenho por Matéria</h2><p class="text-xs text-slate-500">Aproveitamento geral: <strong>${globalAcc}%</strong> (${totalCorrect}/${totalAnswered})</p></div>
-        </div>
-        <div class="space-y-3">
-          ${rows.map(({ d, st, acc }) => `
-            <div class="p-3 rounded-2xl bg-slate-50 dark:bg-slate-800/60 space-y-1.5 text-xs">
-              <div class="flex justify-between font-black"><span>${d.icon} ${escHtml(d.short)}</span><span>${st.answered > 0 ? `${st.correct}/${st.answered} (${acc}%)` : 'Sem dados'}</span></div>
-              <div class="h-2 bg-slate-200 dark:bg-slate-700 rounded-full overflow-hidden"><div class="h-full ${acc >= 50 ? 'bg-emerald-500' : 'bg-rose-500'}" style="width:${st.answered > 0 ? acc : 0}%"></div></div>
-            </div>
-          `).join('')}
-        </div>
-      </div>
-    `;
-  },
-
   startSRS(onlyPriority) { Player.openQueue('srs', SRSEngine.getDueQuestions(onlyPriority), '🔄 Revisões SRS'); },
   startSimulado() {
     const pool = questionBankCache.filter((q) => (this.bankFilterDisc === 'all' || q.disciplineId === this.bankFilterDisc) && (!this.bankOnlyPriority || isPriorityQuestion(q))).sort(() => Math.random() - 0.5).slice(0, 10);
@@ -2135,6 +1898,7 @@ const App = {
 
   viewImportar() {
     const discs = getAllDisciplines(state.selectedRole || 'all');
+    if (!this.importDestDisc && discs.length) this.importDestDisc = discs[0].id;
     const draft = this.importDraft;
     const summary = this.batchSummary;
 
@@ -2155,8 +1919,8 @@ const App = {
         <div class="bg-white dark:bg-slate-900 rounded-3xl border border-emerald-200 dark:border-emerald-800/70 p-5 space-y-3 shadow-sm">
           <div class="flex flex-wrap items-center justify-between gap-2">
             <div>
-              <h2 class="font-black text-base">📦 Importar Questões JSON em Lote (Trilhas 1 a 63)</h2>
-              <p class="text-xs text-slate-500">Selecione múltiplos arquivos (ex.: <code>trilha_01.json</code> ... <code>trilha_63.json</code>) ou cole um lote/array com <code>trilhaId</code>/<code>trilhaNumero</code>, objetivas e discursivas.</p>
+              <h2 class="font-black text-base">📦 Importar Questões JSON em Lote</h2>
+              <p class="text-xs text-slate-500">Selecione múltiplos arquivos .json ou cole um lote/array com <code>trilhaId</code>/<code>trilhaNumero</code>, objetivas e discursivas.</p>
             </div>
             <label class="px-4 py-2.5 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black cursor-pointer shadow">
               📂 Escolher Múltiplos .JSON
@@ -2176,9 +1940,13 @@ const App = {
         <div class="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 p-5 space-y-4">
           <h2 class="font-black text-lg">📥 Importar Apostila Teórica (.docx ou texto)</h2>
           <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
-            <select name="import-dest-disc" onchange="App.importDestDisc=this.value" class="w-full px-3 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-bold">
-              ${discs.map((d) => `<option value="${d.id}" ${this.importDestDisc === d.id ? 'selected' : ''}>${escHtml(d.name)}</option>`).join('')}
-            </select>
+            ${discs.length > 0 ? `
+              <select name="import-dest-disc" onchange="App.importDestDisc=this.value" class="w-full px-3 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-bold">
+                ${discs.map((d) => `<option value="${d.id}" ${this.importDestDisc === d.id ? 'selected' : ''}>${escHtml(d.short)} — ${escHtml(d.name)}</option>`).join('')}
+              </select>
+            ` : `
+              <button type="button" onclick="App.openNewDisciplineModal()" class="w-full px-3 py-2.5 rounded-xl bg-indigo-50 dark:bg-indigo-950/50 border border-indigo-200 text-indigo-700 dark:text-indigo-300 text-xs font-black">+ Criar Matéria de Destino</button>
+            `}
             <label class="flex items-center gap-2 p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 text-xs font-bold cursor-pointer">
               <input id="import-split-large" name="import-split-large" type="checkbox" ${this.importSplitLarge ? 'checked' : ''} onchange="App.importSplitLarge=this.checked" class="accent-indigo-600" />
               <span>Dividir tópicos muito extensos em partes (padrão: desligado = 1 trilha por tópico)</span>
@@ -2232,7 +2000,7 @@ const App = {
       if (!entries.length) throw new Error('Nenhuma questão encontrada no JSON.');
       const appendMode = !!document.getElementById('batch-json-append')?.checked;
       const res = this.routeAndMergeBatchPayloads(entries, '', appendMode);
-      if (!res.summary.length) throw new Error('Nenhuma trilha (1–63) encontrada para rotear as questões.');
+      if (!res.summary.length) throw new Error('Nenhuma trilha encontrada para rotear as questões.');
       this.batchSummary = res.summary;
       persistState(true, isAdminUser());
       const totalImported = res.summary.reduce((a, b) => a + b.importedCount, 0);
@@ -2252,6 +2020,8 @@ const App = {
   },
 
   async handleDocxFiles(fileList) {
+    if (!this.importDestDisc && state.customDisciplines.length) this.importDestDisc = state.customDisciplines[0].id;
+    if (!this.importDestDisc) { showToast('Crie ou selecione uma matéria de destino antes de importar.', 'warn'); return; }
     const files = Array.from(fileList || []).filter((f) => f.name.toLowerCase().endsWith('.docx'));
     if (!files.length) { showToast('Selecione ao menos um arquivo .docx válido.', 'error'); return; }
 
@@ -2277,6 +2047,8 @@ const App = {
   },
 
   parseManualText() {
+    if (!this.importDestDisc && state.customDisciplines.length) this.importDestDisc = state.customDisciplines[0].id;
+    if (!this.importDestDisc) { showToast('Crie ou selecione uma matéria de destino antes de processar.', 'warn'); return; }
     const txt = (document.getElementById('manual-theory-text')?.value || '').trim();
     if (txt) { this.importDraft = ApostilaParser.parse(txt, this.importDestDisc, this.importSplitLarge, false); this.render(); }
   },
@@ -2473,7 +2245,7 @@ const App = {
         <div class="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 p-5 space-y-4">
           <div class="flex flex-wrap gap-1.5 bg-slate-100 dark:bg-slate-800 p-1 rounded-2xl w-fit">
             <button type="button" onclick="App.mgrSubTab='json_trails'; App.render();" class="px-3 py-1.5 rounded-xl text-xs font-extrabold ${this.mgrSubTab === 'json_trails' ? 'bg-indigo-600 text-white' : 'text-slate-500'}">📦 Trilhas JSON</button>
-            <button type="button" onclick="App.mgrSubTab='json_exams'; App.render();" class="px-3 py-1.5 rounded-xl text-xs font-extrabold ${this.mgrSubTab === 'json_exams' ? 'bg-indigo-600 text-white' : 'text-slate-500'}">🏆 Simulados JSON por Cargo (${customExams.length})</button>
+            <button type="button" onclick="App.mgrSubTab='json_exams'; App.render();" class="px-3 py-1.5 rounded-xl text-xs font-extrabold ${this.mgrSubTab === 'json_exams' ? 'bg-indigo-600 text-white' : 'text-slate-500'}">🏆 Importar Simulado JSON (${customExams.length})</button>
           </div>
           ${this.mgrSubTab === 'json_trails' ? `
             <div class="space-y-3">
@@ -2489,7 +2261,7 @@ const App = {
                   <option value="AGENTE_COMBATE_ENDEMIAS" ${this.examImportRoleCode === 'AGENTE_COMBATE_ENDEMIAS' ? 'selected' : ''}>🦟 AGENTE_COMBATE_ENDEMIAS</option>
                 </select>
               </div>
-              <textarea id="mgr-exams-json" name="mgr-exams-json" rows="7" placeholder='{"title":"Simulado IBAM","durationMin":180,"questions":[{"disciplineId":"portugues","weight":2,"enunciado":"...","opcoes":["A","B","C","D"],"respostaCorreta":0,"fundamentacao":"..."}]}' class="w-full p-3 rounded-2xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-mono"></textarea>
+              <textarea id="mgr-exams-json" name="mgr-exams-json" rows="7" placeholder='{"title":"Simulado IBAM","durationMin":180,"questions":[{"disciplineId":"","weight":2,"enunciado":"...","opcoes":["A","B","C","D"],"respostaCorreta":0,"fundamentacao":"..."}]}' class="w-full p-3 rounded-2xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-mono"></textarea>
               <button type="button" onclick="App.importExamFromJson()" class="px-4 py-2.5 rounded-xl bg-emerald-600 text-white text-xs font-black">🏆 Salvar Simulado JSON</button>
             </div>
           `}
@@ -2505,9 +2277,10 @@ const App = {
       const list = Array.isArray(parsed) ? parsed : (Array.isArray(parsed.trails) ? parsed.trails : [parsed]);
       list.forEach((item) => {
         if (!item.title || !Array.isArray(item.sections)) throw new Error('JSON inválido para trilha.');
+        const destId = item.disciplineId || this.importDestDisc || state.customDisciplines?.[0]?.id || '';
         const cleanTrail = {
           id: item.id || uid('tr_json'),
-          disciplineId: item.disciplineId || this.importDestDisc || 'portugues',
+          disciplineId: destId,
           order: item.order || state.trails.length + 1,
           breadcrumb: item.breadcrumb || 'MÓDULO IMPORTADO',
           title: item.title,
@@ -2529,7 +2302,7 @@ const App = {
   },
 
   importExamFromJson() {
-    if (!isAdminUser()) { showToast('🔒 Apenas o Administrador pode importar simulados oficiais.', 'error'); return; }
+    if (!isAdminUser()) { showToast('🔒 Apenas o Administrador pode importar simulados.', 'error'); return; }
     try {
       const rawTxt = (document.getElementById('mgr-exams-json')?.value || '').trim();
       if (!rawTxt) throw new Error('Cole o JSON do simulado.');
@@ -2549,8 +2322,8 @@ const App = {
           questions: (ex.questions || []).map((q, i) => ({
             id: q.id || uid(`q_${i}`),
             tipo: 'multiple_choice',
-            disciplineId: q.disciplineId || (roleId === 'ace' ? 'ace_especifico' : 'adm_publica'),
-            weight: Number(q.weight) || 2,
+            disciplineId: q.disciplineId || '',
+            weight: Number(q.weight) || 1,
             topicoRef: q.topicoRef || `Q${i + 1}`,
             enunciado: q.enunciado,
             opcoes: q.opcoes || [],
@@ -2561,7 +2334,7 @@ const App = {
         });
       });
       persistState(true, true);
-      showToast('Simulado salvo por cargo!', 'success');
+      showToast('Simulado salvo em Cadernos & Cartões-Resposta Salvos!', 'success');
       this.render();
     } catch (e) { showToast('JSON inválido: ' + e.message, 'error'); }
   },
@@ -2617,7 +2390,7 @@ const App = {
     const short = (document.getElementById('nd-short')?.value || '').trim();
     if (!short) return;
     const id = uid('disc');
-    state.customDisciplines.push({ id, short, name: document.getElementById('nd-name')?.value || short, icon: '📘', bucket: 'base_40', roles: ['ag_adm', 'ace'] });
+    state.customDisciplines.push({ id, short, name: document.getElementById('nd-name')?.value || short, icon: '📘', roles: ['ag_adm', 'ace'] });
     this.importDestDisc = id; persistState(true, isAdminUser()); Modal.close(); this.render();
   },
 
@@ -2641,7 +2414,7 @@ const App = {
         <div class="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 p-5 flex flex-wrap items-center justify-between gap-3">
           <div>
             <h3 class="font-black text-sm">🔥 Modo Intensivão (Reta Final até 21/02/2027)</h3>
-            <p class="text-xs text-slate-500">Prioriza 80/20 e lei seca, eleva meta diária (${getDailyTargetQuestions()} questões) e acelera o SRS sem apagar histórico ou marcações.</p>
+            <p class="text-xs text-slate-500">Eleva a meta diária (${getDailyTargetQuestions()} questões) e acelera o SRS sem apagar histórico ou marcações.</p>
           </div>
           <button type="button" onclick="App.toggleIntensiveMode()" class="px-4 py-2.5 rounded-xl text-xs font-black ${intensive ? 'bg-amber-500 text-slate-950' : 'bg-indigo-600 text-white'}">
             ${intensive ? 'Ativado (Desativar)' : 'Desativado (Ativar)'}
@@ -2685,7 +2458,7 @@ const App = {
     const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
-    a.download = `trilhapg_ibam_backup_${todayISO(0)}.json`;
+    a.download = `trilhapg_backup_${todayISO(0)}.json`;
     a.click();
     URL.revokeObjectURL(a.href);
     showToast('Backup exportado!', 'success');
