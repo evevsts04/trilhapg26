@@ -1,0 +1,638 @@
+// =========================================================================
+// 7. MOTOR DE SIMULADOS (SEM IA) + GABARITO AVULSO
+// =========================================================================
+const IBAMTheoryEngine = {
+  buildFullExamFromBank(roleId) {
+    const bp = IBAM_EXAM_BLUEPRINTS[roleId];
+    if (!bp) return null;
+    const usedIds = new Set();
+    const selected = [];
+    const allowedDiscs = new Set(getAllDisciplines(roleId).map((d) => d.id));
+
+    bp.distribution.forEach((slot) => {
+      questionBankCache.filter((q) => slot.discIds.includes(q.disciplineId) && !usedIds.has(q.id))
+        .sort(() => Math.random() - 0.5).slice(0, slot.count)
+        .forEach((q) => { usedIds.add(q.id); selected.push({ ...q, weight: slot.weight, examBlock: slot.label }); });
+    });
+    if (selected.length < bp.totalQuestions) {
+      questionBankCache.filter((q) => allowedDiscs.has(q.disciplineId) && !usedIds.has(q.id))
+        .sort(() => Math.random() - 0.5).slice(0, bp.totalQuestions - selected.length)
+        .forEach((q) => { usedIds.add(q.id); selected.push({ ...q, weight: 2, examBlock: 'Complementar' }); });
+    }
+    if (selected.length < bp.totalQuestions) {
+      questionBankCache.filter((q) => !usedIds.has(q.id))
+        .sort(() => Math.random() - 0.5).slice(0, bp.totalQuestions - selected.length)
+        .forEach((q) => { usedIds.add(q.id); selected.push({ ...q, weight: 2, examBlock: 'Banco Geral' }); });
+    }
+    return {
+      id: uid(`exam_${roleId}`),
+      roleId,
+      roleCode: bp.roleCode,
+      title: bp.title,
+      durationMin: bp.durationMin,
+      maxPoints: bp.maxPoints,
+      questions: selected.slice(0, bp.totalQuestions)
+    };
+  },
+
+  parseExternalAnswerKey(rawText, optionsCount = 4, profile = 'simple', customTitle = '', durationMin = 0) {
+    const validLetters = optionsCount === 5 ? ['A', 'B', 'C', 'D', 'E'] : ['A', 'B', 'C', 'D'];
+    const cleaned = String(rawText || '').toUpperCase().trim();
+    if (!cleaned) throw new Error('Cole o gabarito oficial primeiro.');
+
+    const entries = [];
+    const pairRx = /(\d{1,3})\s*[-–—.:)\/]?\s*([A-EX*])\b/g;
+    let m;
+    const mapByNum = new Map();
+    while ((m = pairRx.exec(cleaned)) !== null) {
+      const qNum = Number(m[1]);
+      const letter = m[2];
+      if (qNum >= 1 && qNum <= 200) {
+        if (letter === 'X' || letter === '*') mapByNum.set(qNum, { num: qNum, letter: 'ANULADA', idx: -1, annulled: true });
+        else if (validLetters.includes(letter)) mapByNum.set(qNum, { num: qNum, letter, idx: validLetters.indexOf(letter), annulled: false });
+      }
+    }
+
+    if (mapByNum.size > 0) {
+      const maxNum = Math.max(...mapByNum.keys());
+      for (let i = 1; i <= maxNum; i++) {
+        entries.push(mapByNum.get(i) || { num: i, letter: 'ANULADA', idx: -1, annulled: true });
+      }
+    } else {
+      const lettersOnly = cleaned.replace(/[^A-EX*]/g, '').split('');
+      lettersOnly.forEach((ch, idx) => {
+        if (ch === 'X' || ch === '*') entries.push({ num: idx + 1, letter: 'ANULADA', idx: -1, annulled: true });
+        else if (validLetters.includes(ch)) entries.push({ num: idx + 1, letter: ch, idx: validLetters.indexOf(ch), annulled: false });
+      });
+    }
+
+    if (!entries.length) throw new Error(`Nenhuma alternativa válida (${validLetters.join(', ')}) encontrada no texto.`);
+
+    const bp = IBAM_EXAM_BLUEPRINTS[profile];
+    const slotWeights = [];
+    if (bp) {
+      bp.distribution.forEach((slot) => {
+        for (let k = 0; k < slot.count; k++) slotWeights.push({ weight: slot.weight, discId: slot.defaultDiscId, block: slot.label });
+      });
+    }
+
+    const optLabels = validLetters.map((l) => `Alternativa ${l}`);
+    const questions = entries.map((item, i) => {
+      const meta = slotWeights[i] || { weight: 1, discId: 'portugues', block: 'Prova Externa' };
+      return {
+        id: uid(`ext_q_${item.num}`),
+        tipo: 'multiple_choice',
+        disciplineId: meta.discId,
+        weight: meta.weight,
+        examBlock: meta.block,
+        topicoRef: `Questão ${String(item.num).padStart(2, '0')}`,
+        enunciado: `Questão ${String(item.num).padStart(2, '0')} do Caderno de Prova Impresso / Externo`,
+        opcoes: optLabels,
+        respostaCorreta: item.idx,
+        annulled: item.annulled,
+        fundamentacao: item.annulled ? 'Questão anulada no gabarito oficial.' : `Gabarito Oficial: Letra ${item.letter}`,
+        dicaBanca: ''
+      };
+    });
+
+    return {
+      id: uid('quick_key'),
+      roleId: bp ? bp.roleId : 'all',
+      roleCode: bp ? bp.roleCode : 'AMBOS',
+      isQuickKeyOnly: true,
+      optionsCount,
+      title: customTitle.trim() || `Cartão-Resposta Avulso (${questions.length} questões • ${optionsCount} alt.)`,
+      durationMin: Number(durationMin) || 0,
+      questions
+    };
+  }
+};
+
+// =========================================================================
+// 8. EXPORTAÇÃO DE SIMULADOS (JSON + CADERNO DE PROVA PDF COM BOLHAS A-D)
+// =========================================================================
+const ExamExporter = {
+  downloadJson(examObj) {
+    if (!examObj) return;
+    const slug = (examObj.title || 'trilhapg_ibam')
+      .toLowerCase()
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/[^a-z0-9]+/g, '_')
+      .replace(/^_|_$/g, '');
+    const blob = new Blob([JSON.stringify(examObj, null, 2)], { type: 'application/json' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `${slug || 'trilhapg_ibam'}.json`;
+    a.click();
+    URL.revokeObjectURL(a.href);
+    showToast('Simulado exportado em JSON!', 'success');
+  },
+
+  printBooklet(examObj) {
+    if (!examObj || !Array.isArray(examObj.questions) || !examObj.questions.length) {
+      showToast('Simulado vazio para impressão.', 'warn');
+      return;
+    }
+    const win = window.open('', '_blank');
+    if (!win) {
+      showToast('Libere pop-ups no navegador.', 'warn');
+      return;
+    }
+
+    const totalQ = examObj.questions.length;
+    const totalPts = examObj.questions.reduce((acc, q) => acc + (Number(q.weight) || 1), 0);
+    const questionsHtml = examObj.questions.map((q, idx) => {
+      const d = getDiscipline(q.disciplineId);
+      return `
+        <div class="q-item">
+          <div class="q-head">QUESTÃO ${String(idx + 1).padStart(2, '0')} — ${escHtml(d.short)}${q.weight ? ` • Peso ${q.weight}` : ''}</div>
+          <div class="q-enun">${escHtml(q.enunciado)}</div>
+          <div class="q-opts">
+            ${(q.opcoes || []).map((opt, oi) => `<div><strong>(${String.fromCharCode(65 + oi)})</strong> ${escHtml(opt)}</div>`).join('')}
+          </div>
+        </div>
+      `;
+    }).join('');
+
+    const half = Math.ceil(totalQ / 2);
+    const renderBubbleColumn = (startIdx, endIdx) => {
+      let rows = '';
+      for (let i = startIdx; i < endIdx; i++) {
+        rows += `<tr><td class="q-num">${String(i + 1).padStart(2, '0')}</td><td><span class="bubble">A</span></td><td><span class="bubble">B</span></td><td><span class="bubble">C</span></td><td><span class="bubble">D</span></td></tr>`;
+      }
+      return `<table class="bubble-table"><thead><tr><th>Questão</th><th>A</th><th>B</th><th>C</th><th>D</th></tr></thead><tbody>${rows}</tbody></table>`;
+    };
+
+    const gabaritoHtml = examObj.questions.map((q, idx) => {
+      const letter = q.annulled ? 'ANULADA' : String.fromCharCode(65 + Number(q.respostaCorreta));
+      return `<div class="gab-item"><strong>Q${String(idx + 1).padStart(2, '0')}: (${letter})</strong>${q.fundamentacao ? ` — <span>${escHtml(q.fundamentacao)}</span>` : ''}</div>`;
+    }).join('');
+
+    win.document.write(`<!DOCTYPE html><html lang="pt-BR"><head><meta charset="UTF-8" /><title>${escHtml(examObj.title)}</title>
+  <style>
+    body { font-family: Arial, Helvetica, sans-serif; color: #111; margin: 20px; font-size: 11pt; line-height: 1.45; }
+    .header { border: 2px solid #111; padding: 12px 16px; margin-bottom: 18px; }
+    .header h1 { margin: 0 0 4px 0; font-size: 13.5pt; text-transform: uppercase; }
+    .header p { margin: 2px 0; font-size: 9.5pt; color: #333; }
+    .cols { column-count: 2; column-gap: 24px; column-rule: 1px solid #ccc; }
+    .q-item { break-inside: avoid; margin-bottom: 14px; padding-bottom: 10px; border-bottom: 1px dashed #ddd; }
+    .q-head { font-weight: bold; font-size: 8.8pt; background: #f1f5f9; padding: 3px 6px; margin-bottom: 5px; text-transform: uppercase; }
+    .q-enun { font-weight: 600; margin-bottom: 6px; text-align: justify; }
+    .q-opts div { margin-bottom: 3px; padding-left: 6px; }
+    .page-break { page-break-before: always; margin-top: 24px; }
+    .sheet-box { border: 2px solid #111; padding: 16px; border-radius: 6px; }
+    .sheet-title { text-align: center; font-size: 13pt; font-weight: bold; text-transform: uppercase; margin: 0 0 6px 0; }
+    .sheet-sub { text-align: center; font-size: 9pt; color: #444; margin: 0 0 14px 0; }
+    .sheet-fields { border: 1px solid #999; padding: 10px; margin-bottom: 14px; font-size: 9.5pt; }
+    .sheet-fields div { margin-bottom: 8px; }
+    .bubble-grid { display: flex; gap: 24px; justify-content: center; }
+    .bubble-table { border-collapse: collapse; width: 48%; }
+    .bubble-table th, .bubble-table td { border: 1px solid #bbb; padding: 5px 8px; text-align: center; }
+    .bubble-table th { background: #f1f5f9; font-size: 9pt; }
+    .q-num { font-weight: bold; font-size: 9.5pt; background: #f8fafc; width: 54px; }
+    .bubble { display: inline-block; width: 20px; height: 20px; line-height: 20px; border: 1.8px solid #111; border-radius: 50%; font-size: 8.5pt; font-weight: bold; }
+    .gab-item { font-size: 9.5pt; margin-bottom: 6px; }
+    @media print { .no-print { display: none; } body { margin: 12mm; } }
+  </style></head><body>
+  <div class="no-print" style="margin-bottom:14px; padding:10px; background:#eef2ff; border:1px solid #c7d2fe; border-radius:8px; display:flex; justify-content:space-between; align-items:center;">
+    <span style="font-size:12px; font-weight:bold; color:#1e3a8a;">Caderno de Prova + Folha de Gabarito com Bolhas prontos.</span>
+    <button onclick="window.print()" style="padding:8px 16px; background:#4f46e5; color:#fff; border:none; border-radius:6px; font-weight:bold; cursor:pointer;">🖨️ Imprimir / Salvar PDF</button>
+  </div>
+  <div class="header"><h1>${escHtml(examObj.title)}</h1><p><strong>Banca:</strong> IBAM (Praia Grande) • <strong>Total:</strong> ${totalQ} questões • <strong>Pontuação Máxima:</strong> ${totalPts} pontos</p></div>
+  <div class="cols">${questionsHtml}</div>
+  <div class="page-break"><div class="sheet-box"><h2 class="sheet-title">Folha Oficial de Respostas — Cartão de Bolhas</h2><p class="sheet-sub">${escHtml(examObj.title)}</p><div class="sheet-fields"><div><strong>Nome:</strong> ______________________________________________________</div><div style="margin-bottom:0;"><strong>Data:</strong> ____/____/20____ &nbsp;&nbsp; <strong>Assinatura:</strong> ______________________________</div></div><div class="bubble-grid">${renderBubbleColumn(0, half)}${totalQ > 1 ? renderBubbleColumn(half, totalQ) : ''}</div></div></div>
+  <div class="page-break"><h2 style="font-size:13pt; margin-bottom:10px; border-bottom:2px solid #111; padding-bottom:6px;">GABARITO OFICIAL &amp; FUNDAMENTAÇÃO</h2>${gabaritoHtml}</div>
+</body></html>`);
+    win.document.close();
+  }
+};
+
+// =========================================================================
+// 9. PARSER DE APOSTILA (.DOCX / TEXTO) + ESQUEMAS EM TEXTO COM ROLAGEM
+// =========================================================================
+const ApostilaParser = {
+  formatWordTable(tableEl) {
+    const rows = Array.from(tableEl.querySelectorAll('tr'));
+    if (!rows.length) return '';
+    const rowsHtml = rows.map((tr, rIdx) => {
+      const cells = Array.from(tr.querySelectorAll('th, td'));
+      const tag = rIdx === 0 ? 'th' : 'td';
+      const cellCls = rIdx === 0
+        ? 'px-3 py-2 text-left font-black bg-indigo-50 dark:bg-indigo-950/60 text-indigo-900 dark:text-indigo-200 border border-slate-200 dark:border-slate-700'
+        : 'px-3 py-2 align-top border border-slate-200 dark:border-slate-700';
+      return `<tr>${cells.map((c) => `<${tag} class="${cellCls}">${c.textContent ? escHtml(c.textContent.replace(/\s+/g, ' ').trim()) : ''}</${tag}>`).join('')}</tr>`;
+    }).join('');
+    return `<div class="overflow-x-auto my-3 rounded-xl border border-slate-200 dark:border-slate-700"><table class="w-full text-xs border-collapse">${rowsHtml}</table></div>`;
+  },
+
+  isAsciiDiagramLine(line) {
+    const raw = String(line || '');
+    const trimmed = raw.trim();
+    if (!trimmed) return false;
+    if (/^(?:\+[-+]{3,}\+|[-=]{6,})$/.test(trimmed)) return true;
+    if (/^\s*\|.*\|\s*$/.test(raw)) return true;
+    if (/^\s*(?:v|\^|\||\/|\\)\s*$/i.test(trimmed)) return true;
+    if (/^\s*(?:v|\^|\||\/|\\)(?:\s+(?:v|\^|\||\/|\\))+\s*$/i.test(trimmed)) return true;
+    if (/^ESQUEMA\s+VISUAL\b/i.test(trimmed)) return true;
+    if (/^\[\s*[A-ZÁÉÍÓÚÂÊÔÃÕÇ][^\]]{2,80}\s*\]\s+\[\s*[A-ZÁÉÍÓÚÂÊÔÃÕÇ]/.test(trimmed)) return true;
+    if (/\s{4,}(?:\*\s+|\[\s*[A-ZÁÉÍÓÚÂÊÔÃÕÇ]|\d+\.\s+[A-ZÁÉÍÓÚÂÊÔÃÕÇ])/.test(raw)) return true;
+    return false;
+  },
+
+  isAsciiContinuationLine(line) {
+    const raw = String(line || '');
+    const trimmed = raw.trim();
+    if (!trimmed) return false;
+    if (this.isAsciiDiagramLine(raw)) return true;
+    if (/^\s*\*\s+/.test(raw) && /\s{3,}/.test(raw)) return true;
+    if (/^\s{4,}/.test(raw) && !/^(?:\d+\.)+\s+/.test(trimmed) && !/^TRILHA\s+\d+\b/i.test(trimmed) && !/^M[ÓO]DULO\s+[IVX0-9]+\b/i.test(trimmed)) return true;
+    return false;
+  },
+
+  formatAsciiDiagramBlock(linesArr) {
+    const cleaned = linesArr.map((l) => String(l || '').replace(/\r/g, ''));
+    return `<pre class="ibam-ascii-diagram">${escHtml(cleaned.join('\n'))}</pre>`;
+  },
+
+  formatExamExampleBlock(plainText) {
+    const safe = escHtml(plainText);
+
+    if (/^GABARITO\s+COMENTADO\b/i.test(plainText)) {
+      return `<div class="ibam-q-gab-line"><p class="text-xs sm:text-sm font-bold text-emerald-900 dark:text-emerald-200">${safe}</p></div>`;
+    }
+
+    const hasEnunciado = /\bEnunciado\s*:/i.test(plainText);
+    const hasAltA = /(?:^|\s)A\)\s+/i.test(plainText) && /(?:^|\s)B\)\s+/i.test(plainText);
+
+    if (hasEnunciado && hasAltA) {
+      const enunSplit = plainText.split(/\bEnunciado\s*:\s*/i);
+      const beforeEnun = (enunSplit[0] || '').trim();
+      const rest = (enunSplit[1] || '').trim();
+
+      const firstAltMatch = rest.match(/^(.*?)\s+A\)\s+([\s\S]+)$/i);
+      const enunText = firstAltMatch ? firstAltMatch[1].trim() : rest;
+      const optsRaw = firstAltMatch ? 'A) ' + firstAltMatch[2].trim() : '';
+
+      const optParts = optsRaw
+        ? optsRaw.split(/\s+(?=[A-E]\)\s+)/i).map((s) => s.trim()).filter(Boolean)
+        : [];
+
+      return `
+        <div class="ibam-callout-example space-y-2">
+          ${beforeEnun ? `<p class="text-xs sm:text-sm leading-relaxed"><strong class="font-black text-indigo-700 dark:text-indigo-300">📄 Texto-Base / Contexto:</strong> ${escHtml(beforeEnun.replace(/^Texto-Base\s*:\s*/i, ''))}</p>` : ''}
+          <p class="text-xs sm:text-sm font-bold leading-relaxed pt-1 border-t border-slate-200/80 dark:border-slate-700/80"><span class="font-black text-indigo-700 dark:text-indigo-300">❓ Enunciado:</span> ${escHtml(enunText)}</p>
+          ${optParts.length ? `
+            <div class="space-y-1.5 pt-1">
+              ${optParts.map((op) => `<div class="ibam-q-opt-line text-xs sm:text-sm">${escHtml(op)}</div>`).join('')}
+            </div>
+          ` : ''}
+        </div>
+      `;
+    }
+
+    if (hasAltA) {
+      const optParts = plainText.split(/\s+(?=[A-E]\)\s+)/i).map((s) => s.trim()).filter(Boolean);
+      return `
+        <div class="ibam-callout-example space-y-1.5">
+          ${optParts.map((op) => `<div class="ibam-q-opt-line text-xs sm:text-sm">${escHtml(op)}</div>`).join('')}
+        </div>
+      `;
+    }
+
+    return `<div class="ibam-callout-example"><p class="text-xs sm:text-sm font-black text-indigo-700 dark:text-indigo-300">${safe}</p></div>`;
+  },
+
+  decorateBlockHtml(plainText, fallbackTag = 'p') {
+    if (/^(?:EXEMPLO\s+COMENTADO|GABARITO\s+COMENTADO)\b/i.test(plainText) || (/\bEnunciado\s*:/i.test(plainText) && /\s+A\)\s+/i.test(plainText))) {
+      return this.formatExamExampleBlock(plainText);
+    }
+    if (/^(?:TERM[ÔO]METRO\s+DA\s+BANCA|CHECKLIST\s+DE\s+REVIS[ÃA]O)/i.test(plainText)) {
+      return `<div class="ibam-callout-therm"><p class="text-xs sm:text-sm font-bold">${escHtml(plainText)}</p></div>`;
+    }
+    if (fallbackTag === 'li') {
+      return `<p class="pl-5 mb-1.5">• ${escHtml(plainText)}</p>`;
+    }
+    return `<p class="mb-2.5">${escHtml(plainText)}</p>`;
+  },
+
+  extractNodesFromHtml(htmlString) {
+    const doc = new DOMParser().parseFromString(htmlString || '', 'text/html');
+    const children = Array.from(doc.body.children);
+    const items = [];
+    let asciiBuf = [];
+
+    const flushAscii = () => {
+      if (!asciiBuf.length) return;
+      const rawDiagram = asciiBuf.join('\n');
+      const compactText = rawDiagram.replace(/\s+/g, ' ').trim();
+      if (compactText) {
+        items.push({
+          kind: 'diagram',
+          tag: 'pre',
+          text: compactText,
+          html: this.formatAsciiDiagramBlock(asciiBuf)
+        });
+      }
+      asciiBuf = [];
+    };
+
+    children.forEach((el) => {
+      const tag = el.tagName.toLowerCase();
+      if (tag === 'table') {
+        flushAscii();
+        const plain = (el.textContent || '').replace(/\s+/g, ' ').trim();
+        if (plain) items.push({ kind: 'table', text: plain, html: this.formatWordTable(el) });
+        return;
+      }
+
+      if (tag === 'pre') {
+        flushAscii();
+        const rawPre = (el.textContent || '').replace(/\r/g, '').replace(/\n+$/, '');
+        const compactPre = rawPre.replace(/\s+/g, ' ').trim();
+        if (compactPre) {
+          items.push({
+            kind: 'diagram',
+            tag: 'pre',
+            text: compactPre,
+            html: `<pre class="ibam-ascii-diagram">${escHtml(rawPre)}</pre>`
+          });
+        }
+        return;
+      }
+
+      if (tag === 'ul' || tag === 'ol') {
+        flushAscii();
+        Array.from(el.querySelectorAll('li')).forEach((li) => {
+          const t = (li.textContent || '').replace(/\s+/g, ' ').trim();
+          if (t) items.push({ kind: 'li', tag: 'li', text: t, html: this.decorateBlockHtml(t, 'li') });
+        });
+        return;
+      }
+
+      const rawLine = (el.textContent || '').replace(/\u00a0/g, ' ').replace(/\r/g, '');
+      const trimmedLine = rawLine.trim();
+      if (!trimmedLine) return;
+
+      if (this.isAsciiDiagramLine(rawLine)) {
+        asciiBuf.push(rawLine);
+      } else if (asciiBuf.length > 0 && this.isAsciiContinuationLine(rawLine)) {
+        asciiBuf.push(rawLine);
+      } else {
+        flushAscii();
+        items.push({
+          kind: 'block',
+          tag,
+          text: trimmedLine,
+          html: this.decorateBlockHtml(trimmedLine, 'p')
+        });
+      }
+    });
+
+    flushAscii();
+    return items;
+  },
+
+  extractTrilhaOrderNum(titleStr) {
+    const m = String(titleStr || '').match(/TRILHA\s+0*(\d+)/i);
+    return m ? Number(m[1]) : null;
+  },
+
+  parse(input, disciplineId, splitLargeTopics = false, isHtml = false) {
+    const rawLines = isHtml
+      ? []
+      : String(input || '').replace(/\r\n/g, '\n').replace(/\r/g, '\n').split('\n');
+
+    const items = isHtml
+      ? this.extractNodesFromHtml(input)
+      : (() => {
+          const out = [];
+          let asciiBuf = [];
+          const flushAscii = () => {
+            if (!asciiBuf.length) return;
+            const rawDiagram = asciiBuf.join('\n');
+            const compact = rawDiagram.replace(/\s+/g, ' ').trim();
+            if (compact) {
+              out.push({
+                kind: 'diagram',
+                tag: 'pre',
+                text: compact,
+                html: this.formatAsciiDiagramBlock(asciiBuf)
+              });
+            }
+            asciiBuf = [];
+          };
+
+          rawLines.forEach((raw) => {
+            const norm = String(raw || '').replace(/\u00a0/g, ' ');
+            const trimmed = norm.trim();
+            if (!trimmed) return;
+            if (this.isAsciiDiagramLine(norm)) {
+              asciiBuf.push(norm);
+            } else if (asciiBuf.length > 0 && this.isAsciiContinuationLine(norm)) {
+              asciiBuf.push(norm);
+            } else {
+              flushAscii();
+              out.push({ kind: 'block', tag: 'p', text: trimmed, html: this.decorateBlockHtml(trimmed, 'p') });
+            }
+          });
+          flushAscii();
+          return out;
+        })();
+
+    const moduleRx = /^M[ÓO]DULO\s+[IVX0-9]+\b.*$/i;
+    const trilhaBannerRx = /^TRILHA\s+\d+\s*[-–—:]\s*(.+)$/i;
+    const mainTopicNumRx = /^(\d+)\.\s+([A-ZÁÉÍÓÚÂÊÔÃÕÇ][^\n]{2,150})$/;
+    const subTopic2Rx = /^(\d+\.\d+)\.?\s+([^\n]{2,160})$/;
+    const subItem3Rx = /^(\d+\.\d+\.\d+(?:\.\d+)*)\.?\s+([^\n]{2,160})$/;
+    const metaLineRx = /^Perfis?\s+Alvo\s*:/i;
+
+    let currentModule = 'MÓDULO I';
+    const trailsList = [];
+    let curTrail = null;
+    let curSection = null;
+    let skipNextMainNumIfSameAsTrilha = false;
+
+    const normalizeCompare = (s) => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]/g, '');
+
+    const startNewTrail = (title, breadcrumb) => {
+      curTrail = { breadcrumb: breadcrumb || currentModule, title: title.trim(), metaNote: '', sections: [] };
+      curSection = null;
+      trailsList.push(curTrail);
+    };
+
+    const ensureSection = (subtitulo) => {
+      if (!curTrail) startNewTrail('Tópico Geral da Apostila', currentModule);
+      if (!curSection) {
+        curSection = { subtitulo: subtitulo || curTrail.title, rawParts: [], htmlParts: [], notaBanca: '' };
+        curTrail.sections.push(curSection);
+      }
+    };
+
+    for (let i = 0; i < items.length; i++) {
+      const it = items[i];
+      const line = it.text;
+
+      if (it.kind === 'block') {
+        if (moduleRx.test(line)) { currentModule = line; continue; }
+
+        const tm = line.match(trilhaBannerRx);
+        if (tm) {
+          startNewTrail(line, currentModule);
+          skipNextMainNumIfSameAsTrilha = true;
+          continue;
+        }
+
+        if (metaLineRx.test(line) && curTrail && curTrail.sections.length === 0) {
+          curTrail.metaNote = line;
+          continue;
+        }
+
+        const m1 = line.match(mainTopicNumRx);
+        if (m1) {
+          if (skipNextMainNumIfSameAsTrilha && curTrail && normalizeCompare(curTrail.title).includes(normalizeCompare(m1[2]).slice(0, 22))) {
+            skipNextMainNumIfSameAsTrilha = false;
+            continue;
+          }
+          skipNextMainNumIfSameAsTrilha = false;
+          startNewTrail(line, currentModule);
+          continue;
+        }
+        skipNextMainNumIfSameAsTrilha = false;
+
+        if (subTopic2Rx.test(line) || it.tag === 'h2') {
+          if (!curTrail) startNewTrail('Tópico Geral', currentModule);
+          curSection = { subtitulo: line, rawParts: [], htmlParts: [], notaBanca: '' };
+          curTrail.sections.push(curSection);
+          continue;
+        }
+
+        if (subItem3Rx.test(line) || it.tag === 'h3' || it.tag === 'h4') {
+          ensureSection(curTrail ? curTrail.title : 'Introdução');
+          curSection.rawParts.push(line);
+          curSection.htmlParts.push(`<h4 class="font-black text-indigo-700 dark:text-indigo-300 mt-4 mb-1.5 text-[15px]">${escHtml(line)}</h4>`);
+          continue;
+        }
+      }
+
+      ensureSection(curTrail ? curTrail.title : 'Conteúdo');
+      curSection.rawParts.push(line);
+      curSection.htmlParts.push(it.html);
+    }
+
+    const existingCount = (state.trails || []).filter((t) => t.disciplineId === disciplineId).length;
+    const finalTrails = [];
+    let totalSubtopics = 0;
+
+    trailsList.filter((tr) => tr.sections.length > 0).forEach((tr) => {
+      const builtSections = tr.sections.map((s) => {
+        const rawJoined = s.rawParts.join('\n').trim();
+        const htmlJoined = s.htmlParts.join('\n');
+        return {
+          subtitulo: s.subtitulo,
+          rawText: rawJoined,
+          textoHtml: htmlJoined,
+          notaBanca: ''
+        };
+      });
+      totalSubtopics += builtSections.length;
+
+      const chunks = [];
+      if (!splitLargeTopics) {
+        chunks.push(builtSections);
+      } else {
+        let curChunk = [], curChars = 0;
+        builtSections.forEach((sec) => {
+          if (curChunk.length > 0 && (curChunk.length >= 6 || curChars + sec.rawText.length > 12000)) {
+            chunks.push(curChunk); curChunk = []; curChars = 0;
+          }
+          curChunk.push(sec); curChars += sec.rawText.length;
+        });
+        if (curChunk.length > 0) chunks.push(curChunk);
+      }
+
+      const explicitOrder = this.extractTrilhaOrderNum(tr.title);
+
+      chunks.forEach((chunk, pIdx) => {
+        const partSuffix = chunks.length > 1 ? ` (Parte ${pIdx + 1}/${chunks.length})` : '';
+        const totalWords = chunk.reduce((acc, s) => acc + s.rawText.split(/\s+/).length, 0);
+        const subLabel = chunk.length === 1 ? '1 unidade' : `${chunk.length} unidades`;
+
+        finalTrails.push({
+          id: uid(`tr_${disciplineId}`),
+          disciplineId,
+          order: explicitOrder !== null ? explicitOrder + pIdx * 0.01 : existingCount + finalTrails.length + 1,
+          breadcrumb: tr.breadcrumb,
+          title: `${tr.title}${partSuffix}`,
+          subtitle: `${subLabel} • ~${totalWords} palavras${tr.metaNote ? ' • ' + tr.metaNote : ''}`,
+          readingMin: Math.min(25, Math.max(5, Math.ceil(totalWords / 170))),
+          origemIa: false,
+          isHighPriority: false,
+          selected: true,
+          sections: chunk,
+          questions: []
+        });
+      });
+    });
+
+    return {
+      totalSubtopics,
+      mappedSubtopics: finalTrails.reduce((sum, t) => sum + t.sections.length, 0),
+      trails: finalTrails
+    };
+  }
+};
+
+// =========================================================================
+// 10. MOTOR SRS (COM ACELERAÇÃO NO MODO INTENSIVO)
+// =========================================================================
+const SRSEngine = {
+  getIntervals(isPriority) {
+    const intensive = isIntensiveMode();
+    if (intensive && isPriority) return { hard: 1, good: 1, easy: 3, max: 10 };
+    if (intensive) return { hard: 1, good: 2, easy: 4, max: 21 };
+    return (isPriority && state.settings.prioritizeFocusTopics)
+      ? { hard: 1, good: 2, easy: 4, max: 14 }
+      : { hard: 1, good: 3, easy: 7, max: 60 };
+  },
+  enqueueTrail(trail) {
+    if (!trail || !Array.isArray(trail.questions)) return;
+    const dueStart = isIntensiveMode() ? todayISO(0) : todayISO(1);
+    trail.questions.forEach((q) => {
+      if (!state.srs[q.id]) state.srs[q.id] = { due: dueStart, interval: isIntensiveMode() ? 0 : 1, ease: 2.5, reps: 0 };
+    });
+  },
+  schedule(questionId, rating, trailId = '') {
+    const t = (state.trails || []).find((x) => x.id === trailId);
+    const iv = this.getIntervals(isPriorityTrail(t));
+    const cur = state.srs[questionId] || { due: todayISO(0), interval: 0, ease: 2.5, reps: 0 };
+    let nextDays = 0, reps = cur.reps || 0, ease = cur.ease || 2.5;
+    if (rating === 'again') {
+      nextDays = 0; reps = 0; ease = Math.max(1.3, ease - 0.2);
+    } else if (rating === 'hard') {
+      nextDays = Math.min(iv.max, Math.max(iv.hard, Math.round((cur.interval || iv.hard) * 1.2)));
+      reps++; ease = Math.max(1.3, ease - 0.1);
+    } else if (rating === 'good') {
+      nextDays = reps === 0 ? iv.good : Math.min(iv.max, Math.max(iv.good, Math.round((cur.interval || iv.good) * ease)));
+      reps++;
+    } else {
+      nextDays = reps === 0 ? iv.easy : Math.min(iv.max, Math.max(iv.easy, Math.round((cur.interval || iv.easy) * ease * 1.3)));
+      reps++; ease = Math.min(3.0, ease + 0.1);
+    }
+    state.srs[questionId] = { due: todayISO(nextDays), interval: nextDays, ease: Number(ease.toFixed(2)), reps };
+    persistState(true);
+  },
+  getDueQuestions(onlyPriority = false) {
+    const today = todayISO(0);
+    const due = questionBankCache.filter((q) => {
+      const rec = state.srs[q.id];
+      if (!rec || rec.due > today) return false;
+      if (onlyPriority && !isPriorityQuestion(q)) return false;
+      return true;
+    });
+    if (state.settings.prioritizeFocusTopics || isIntensiveMode()) {
+      due.sort((a, b) => ((isPriorityQuestion(b) ? 1 : 0) - (isPriorityQuestion(a) ? 1 : 0)) || (state.srs[a.id]?.due || '').localeCompare(state.srs[b.id]?.due || ''));
+    }
+    return due;
+  }
+};

@@ -1,0 +1,116 @@
+body {
+  font-family: 'Inter', system-ui, sans-serif;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.animate-fade-in {
+  animation: fadeIn .18s ease-out;
+}
+
+@keyframes fadeIn {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+/* Marcação manual feita pelo estudante no leitor */
+.theory-text mark.manual-mark {
+  padding: 1px 4px;
+  border-radius: 5px;
+  font-weight: 700;
+  color: inherit;
+}
+.theory-text mark.manual-mark.hl-yellow { background: #fef08a; color: #713f12; }
+.theory-text mark.manual-mark.hl-rose   { background: #fecdd3; color: #881337; }
+.theory-text mark.manual-mark.hl-blue   { background: #bfdbfe; color: #1e3a8a; }
+.theory-text mark.manual-mark.hl-purple { background: #e9d5ff; color: #581c87; }
+
+.dark .theory-text mark.manual-mark.hl-yellow { background: rgba(234, 179, 8, 0.34); color: #fef08a; }
+.dark .theory-text mark.manual-mark.hl-rose   { background: rgba(244, 63, 94, 0.34); color: #fecdd3; }
+.dark .theory-text mark.manual-mark.hl-blue   { background: rgba(59, 130, 246, 0.34); color: #bfdbfe; }
+.dark .theory-text mark.manual-mark.hl-purple { background: rgba(168, 85, 247, 0.34); color: #e9d5ff; }
+
+/* Blocos especiais de apostila IBAM e diagramas/esquemas em texto */
+.ibam-callout-example {
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-left: 4px solid #4f46e5;
+  border-radius: 16px;
+  padding: 14px 16px;
+  margin: 14px 0;
+}
+.dark .ibam-callout-example {
+  background: rgba(15, 23, 42, 0.75);
+  border-color: #1e293b;
+  border-left-color: #818cf8;
+}
+
+.ibam-callout-therm {
+  background: #fffbeb;
+  border: 1px solid #fde68a;
+  border-radius: 16px;
+  padding: 12px 14px;
+  margin: 12px 0;
+}
+.dark .ibam-callout-therm {
+  background: rgba(120, 53, 15, 0.22);
+  border-color: rgba(245, 158, 11, 0.35);
+}
+
+.ibam-ascii-diagram {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+  font-size: 12px;
+  line-height: 1.45;
+  white-space: pre;
+  overflow-x: auto;
+  background: #f8fafc;
+  color: #0f172a;
+  border: 1px solid #cbd5e1;
+  border-radius: 16px;
+  padding: 14px 16px;
+  margin: 14px 0;
+}
+.dark .ibam-ascii-diagram {
+  background: #020617;
+  color: #e2e8f0;
+  border-color: #334155;
+}
+
+.ibam-q-opt-line {
+  display: block;
+  padding: 6px 10px;
+  margin: 4px 0;
+  border-radius: 10px;
+  background: rgba(148, 163, 184, 0.08);
+  font-weight: 600;
+}
+
+.ibam-q-gab-line {
+  display: block;
+  padding: 10px 12px;
+  margin-top: 8px;
+  border-radius: 12px;
+  background: rgba(16, 185, 129, 0.12);
+  border: 1px solid rgba(16, 185, 129, 0.3);
+}
+
+/* Modos de visualização forçados (PC / Celular) */
+body.force-mobile #desktop-sidebar { display: none !important; }
+body.force-mobile #mobile-header { display: flex !important; }
+body.force-mobile #mobile-nav { display: flex !important; }
+body.force-mobile #app-shell {
+  max-width: 440px;
+  margin: 0 auto;
+  border-left: 1px solid rgba(148,163,184,0.2);
+  border-right: 1px solid rgba(148,163,184,0.2);
+  min-height: 100vh;
+}
+body.force-mobile #main-content { margin-left: 0 !important; padding: 1rem 1rem 5.5rem 1rem !important; }
+body.force-mobile .responsive-grid-3,
+body.force-mobile .responsive-grid-2 { grid-template-columns: repeat(1, minmax(0, 1fr)) !important; }
+
+body.force-desktop #desktop-sidebar { display: flex !important; }
+body.force-desktop #mobile-header { display: none !important; }
+body.force-desktop #mobile-nav { display: none !important; }
+body.force-desktop #main-content { margin-left: 16rem !important; padding-bottom: 2rem !important; }
+body.force-desktop .responsive-grid-3 { grid-template-columns: repeat(3, minmax(0, 1fr)) !important; }
+body.force-desktop .responsive-grid-2 { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
