@@ -1,5 +1,5 @@
 // =========================================================================
-// 8. PLAYER (LEITURA + MARCAÇÃO MANUAL + QUIZ / DISCURSIVAS / SIMULADOS)
+// 8. PLAYER (LEITURA + MARCAÇÃO MANUAL + QUIZ OBJETIVO + SIMULADOS)
 // =========================================================================
 const Player = {
   mode: 'read',
@@ -11,63 +11,12 @@ const Player = {
   objectiveTotal: 0,
   answered: false,
   userAnswers: {},
-  discursiveState: {},
   title: '',
   timerSec: 300,
   timerRunning: false,
   timerHandle: null,
   highlightMode: false,
   highlightColor: 'yellow',
-
-  isDiscursiveQuestion(q) {
-    if (!q) return false;
-    const tipoNorm = String(q.tipo || '').trim().toLowerCase();
-    if (['discursiva', 'discursive', 'caderno', 'aberta'].includes(tipoNorm)) return true;
-    return !Array.isArray(q.opcoes) || q.opcoes.length === 0;
-  },
-
-  getDiscursiveAnswerKey(q) {
-    if (!q) return '';
-    if (Array.isArray(q.pontoChaveRevisao) && q.pontoChaveRevisao.length) {
-      return q.pontoChaveRevisao.map((p) => `• ${String(p)}`).join('\n');
-    }
-    return String(q.pontoChaveRevisao || q.padraoResposta || q.fundamentacao || '').trim();
-  },
-
-  ensureDiscursiveRecord(qId) {
-    if (!this.discursiveState[qId]) {
-      this.discursiveState[qId] = {
-        stage: 'choice',
-        draftText: '',
-        completed: false
-      };
-    }
-    return this.discursiveState[qId];
-  },
-
-  setDiscursiveStage(qId, stage) {
-    const rec = this.ensureDiscursiveRecord(qId);
-    const ta = document.getElementById(`disc-textarea-${qId}`);
-    if (ta) rec.draftText = ta.value;
-    rec.stage = stage;
-    if (stage === 'evaluated') rec.completed = true;
-    this.renderQuestion();
-  },
-
-  saveDiscursiveDraftText(qId, val) {
-    const rec = this.ensureDiscursiveRecord(qId);
-    rec.draftText = val;
-  },
-
-  toggleDiscursiveCompleted(qId) {
-    const rec = this.ensureDiscursiveRecord(qId);
-    const ta = document.getElementById(`disc-textarea-${qId}`);
-    if (ta) rec.draftText = ta.value;
-    rec.completed = !rec.completed;
-    if (rec.completed) rec.stage = 'evaluated';
-    showToast(rec.completed ? 'Questão discursiva marcada como revisada/concluída!' : 'Marcação de concluída removida.', 'info');
-    this.renderQuestion();
-  },
 
   saveExamDraft() {
     if (!['full_exam', 'bubble_sheet'].includes(this.mode) || !this.examMeta) return;
@@ -103,7 +52,6 @@ const Player = {
     this.objectiveTotal = 0;
     this.answered = false;
     this.userAnswers = draft.userAnswers || {};
-    this.discursiveState = {};
     this.stopTimer();
     const badge = document.getElementById('player-exam-timer');
     if (draft.timerSec && draft.timerSec > 0) {
@@ -223,27 +171,42 @@ const Player = {
     this.renderRead();
   },
 
+  getTrailQuestions(trail) {
+    if (!trail) return [];
+    const direct = Array.isArray(trail.questions) ? trail.questions : [];
+    const linkedBank = (state.questionBank || []).filter((q) => q.trailId === trail.id);
+    const map = new Map();
+    [...direct, ...linkedBank].forEach((q) => {
+      if (q && q.enunciado && Array.isArray(q.opcoes) && q.opcoes.length >= 2) {
+        map.set(String(q.id), { ...q, trailId: trail.id, disciplineId: q.disciplinaId || q.disciplineId || trail.disciplineId });
+      }
+    });
+    return Array.from(map.values());
+  },
+
   openTrailQuiz(trailId) {
     const t = state.trails.find((x) => x.id === trailId);
     if (!t) return;
-    if (!t.questions || !t.questions.length) {
-      showToast('Nenhuma questão cadastrada nesta trilha. Use "📥 Questões (JSON)" ou a importação em lote.', 'warn');
+    const qs = this.getTrailQuestions(t);
+    if (!qs.length) {
+      showToast('Nenhuma questão cadastrada nesta trilha. Use "📥 Questões (JSON)" ou o lote.', 'warn');
       return;
     }
     this.stopTimer();
     this.mode = 'trail_quiz'; this.trail = t; this.examMeta = null; this.title = `Quiz — ${t.title}`;
-    this.questions = t.questions.map((q) => ({ ...q, trailId: t.id, disciplineId: t.disciplineId }));
-    this.qIndex = 0; this.hits = 0; this.objectiveTotal = 0; this.answered = false; this.discursiveState = {};
+    this.questions = qs;
+    this.qIndex = 0; this.hits = 0; this.objectiveTotal = 0; this.answered = false;
     document.getElementById('player-exam-timer').classList.add('hidden');
     document.getElementById('player-overlay').classList.remove('hidden');
     this.renderQuestion();
   },
 
   openQueue(mode, list, title) {
-    if (!list || !list.length) { showToast('Nenhuma questão disponível nesta fila.', 'warn'); return; }
+    const valid = (list || []).filter((q) => q && q.enunciado && Array.isArray(q.opcoes) && q.opcoes.length >= 2);
+    if (!valid.length) { showToast('Nenhuma questão objetiva disponível nesta fila.', 'warn'); return; }
     this.stopTimer();
     this.mode = mode; this.trail = null; this.examMeta = null; this.title = title;
-    this.questions = list; this.qIndex = 0; this.hits = 0; this.objectiveTotal = 0; this.answered = false; this.discursiveState = {};
+    this.questions = valid; this.qIndex = 0; this.hits = 0; this.objectiveTotal = 0; this.answered = false;
     document.getElementById('player-exam-timer').classList.add('hidden');
     document.getElementById('player-overlay').classList.remove('hidden');
     this.renderQuestion();
@@ -273,7 +236,7 @@ const Player = {
     if (!examObj || !examObj.questions || !examObj.questions.length) { showToast('Nenhum simulado disponível.', 'warn'); return; }
     if (examObj.isQuickKeyOnly) { this.openBubbleSheet(examObj, false); return; }
     this.mode = 'full_exam'; this.trail = null; this.examMeta = examObj; this.title = examObj.title;
-    this.questions = examObj.questions; this.qIndex = 0; this.hits = 0; this.objectiveTotal = 0; this.answered = false; this.userAnswers = {}; this.discursiveState = {};
+    this.questions = examObj.questions; this.qIndex = 0; this.hits = 0; this.objectiveTotal = 0; this.answered = false; this.userAnswers = {};
     this.startExamClock(examObj.durationMin || 180);
     this.saveExamDraft();
     document.getElementById('player-overlay').classList.remove('hidden');
@@ -387,7 +350,8 @@ const Player = {
         const q = this.questions[i];
         const chosen = this.userAnswers[i];
         const num = String(i + 1).padStart(2, '0');
-        const discShort = isQuickExternal ? '' : (q.disciplineId ? getDiscipline(q.disciplineId).short : '');
+        const dId = q.disciplinaId || q.disciplineId || '';
+        const discShort = isQuickExternal ? '' : (dId ? getDiscipline(dId).short : '');
         html += `
           <div class="flex items-center justify-between gap-2 px-3 py-2 rounded-xl border ${chosen !== undefined ? 'bg-indigo-50/60 dark:bg-indigo-950/30 border-indigo-200 dark:border-indigo-800/70' : 'bg-slate-50/70 dark:bg-slate-800/50 border-slate-200/70 dark:border-slate-700/60'}">
             <div class="flex items-center gap-2 min-w-0">
@@ -516,7 +480,8 @@ const Player = {
     if (!t) return;
     const d = getDiscipline(t.disciplineId);
     const fontSize = state.settings.fontSize || 16;
-    const qCount = (t.questions || []).length;
+    const trailQs = this.getTrailQuestions(t);
+    const qCount = trailQs.length;
     const readMap = state.progress[t.id]?.readSections || {};
     const secs = t.sections || [];
     const readDoneCount = secs.filter((_, idx) => !!readMap[idx]).length;
@@ -551,6 +516,7 @@ const Player = {
           <div class="flex flex-wrap items-center gap-1.5">
             <button type="button" onclick="App.toggleTrailPriority('${t.id}')" class="px-2.5 py-1.5 rounded-xl text-xs font-extrabold ${t.isHighPriority ? 'bg-orange-500 text-white' : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'}">⭐ Foco</button>
             <button type="button" onclick="App.openImportTrailQuestionsModal('${t.id}')" class="px-3 py-1.5 rounded-xl bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 text-xs font-extrabold">📥 Questões (JSON)</button>
+            ${qCount > 0 ? `<button type="button" onclick="App.confirmClearTrailQuestions('${t.id}')" class="px-2.5 py-1.5 rounded-xl bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 text-xs font-extrabold" title="Limpar questões desta trilha">🧹 Questões</button>` : ''}
             <button type="button" onclick="App.confirmDeleteTrail('${t.id}')" class="px-2.5 py-1.5 rounded-xl bg-rose-100 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 text-xs font-extrabold" title="Excluir trilha inteira">🗑️ Trilha</button>
           </div>
         </div>
@@ -602,7 +568,7 @@ const Player = {
 
         ${qCount > 0 ? `
           <button type="button" onclick="Player.openTrailQuiz('${t.id}')" class="w-full py-4 rounded-2xl bg-indigo-600 hover:bg-indigo-700 text-white font-black text-sm shadow-lg transition">
-            🎯 Ir para Fase 2: Quiz (${qCount} ${qCount === 1 ? 'questão' : 'questões'}) →
+            🎯 Ir para Fase 2: Resolver Questões da Trilha (${qCount} ${qCount === 1 ? 'questão' : 'questões'}) →
           </button>
         ` : `
           <div class="bg-white dark:bg-slate-900 rounded-2xl border border-dashed border-slate-300 dark:border-slate-700 p-4 flex flex-wrap items-center justify-between gap-3">
@@ -621,82 +587,6 @@ const Player = {
     this.renderQuestion();
   },
 
-  renderDiscursiveCard(q) {
-    const rec = this.ensureDiscursiveRecord(q.id);
-    const keyText = this.getDiscursiveAnswerKey(q);
-    const showKey = rec.stage === 'writing' ? false : (rec.stage === 'evaluated' || rec.completed);
-
-    return `
-      <div class="space-y-4">
-        <div class="flex flex-wrap items-center justify-between gap-2">
-          <span class="px-3 py-1 rounded-xl bg-amber-100 dark:bg-amber-950/60 text-amber-900 dark:text-amber-200 text-xs font-black">
-            ✍️ Questão Discursiva — Responder no Caderno
-          </span>
-          ${rec.completed ? '<span class="px-2.5 py-1 rounded-xl bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 text-[11px] font-black">✓ Revisada / Concluída</span>' : ''}
-        </div>
-
-        ${rec.stage === 'choice' && !rec.completed ? `
-          <div class="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 space-y-3">
-            <p class="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
-              Você pode redigir sua resposta agora na tela, registrar que fará no caderno e avaliar depois, ou avançar para as próximas questões.
-            </p>
-            <div class="flex flex-wrap gap-2">
-              <button type="button" onclick="Player.setDiscursiveStage('${q.id}', 'writing')" class="px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-black">✍️ Responder agora</button>
-              <button type="button" onclick="Player.setDiscursiveStage('${q.id}', 'notebook_later')" class="px-4 py-2.5 rounded-xl bg-slate-200 dark:bg-slate-700 text-slate-800 dark:text-slate-100 text-xs font-extrabold">📓 Responder no caderno</button>
-              <button type="button" onclick="Player.next()" class="px-4 py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 text-xs font-extrabold">Avançar →</button>
-            </div>
-          </div>
-        ` : ''}
-
-        ${rec.stage === 'writing' ? `
-          <div class="space-y-3">
-            <textarea id="disc-textarea-${q.id}" oninput="Player.saveDiscursiveDraftText('${q.id}', this.value)" rows="5" placeholder="Escreva sua resposta discursiva aqui..." class="w-full p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs sm:text-sm leading-relaxed">${escHtml(rec.draftText || '')}</textarea>
-            <div class="flex flex-wrap gap-2">
-              <button type="button" onclick="Player.setDiscursiveStage('${q.id}', 'evaluated')" class="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black">🔍 Ver Padrão de Resposta &amp; Avaliar</button>
-              <button type="button" onclick="Player.setDiscursiveStage('${q.id}', 'notebook_later')" class="px-3.5 py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-extrabold">📓 Deixar no caderno</button>
-              <button type="button" onclick="Player.next()" class="px-3.5 py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-extrabold">Avançar →</button>
-            </div>
-          </div>
-        ` : ''}
-
-        ${rec.stage === 'notebook_later' && !rec.completed ? `
-          <div class="p-4 rounded-2xl bg-amber-50/70 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/70 space-y-3">
-            <p class="text-xs font-bold text-amber-900 dark:text-amber-200">
-              📓 Registrada para o caderno. Quando quiser, você pode responder e avaliar com o Padrão de Resposta / Pontos-Chave.
-            </p>
-            <div class="flex flex-wrap gap-2">
-              <button type="button" onclick="Player.setDiscursiveStage('${q.id}', 'writing')" class="px-3.5 py-2 rounded-xl bg-indigo-600 text-white text-xs font-black">✍️ Responder agora</button>
-              <button type="button" onclick="Player.setDiscursiveStage('${q.id}', 'evaluated')" class="px-3.5 py-2 rounded-xl bg-emerald-600 text-white text-xs font-black">📋 Responder e avaliar depois</button>
-              <button type="button" onclick="Player.next()" class="px-3.5 py-2 rounded-xl bg-white dark:bg-slate-900 text-xs font-extrabold">Avançar →</button>
-            </div>
-          </div>
-        ` : ''}
-
-        ${showKey ? `
-          <div class="p-4 rounded-2xl bg-emerald-50/80 dark:bg-emerald-950/30 border border-emerald-300 dark:border-emerald-800 space-y-3">
-            <p class="text-xs font-black text-emerald-800 dark:text-emerald-200">📌 Padrão de Resposta / Pontos-Chave</p>
-            ${rec.draftText ? `
-              <div class="p-3 rounded-xl bg-white/90 dark:bg-slate-900/90 border border-slate-200 dark:border-slate-700 text-xs space-y-1">
-                <span class="font-black text-slate-500 block">Sua resposta:</span>
-                <p class="whitespace-pre-line leading-relaxed">${escHtml(rec.draftText)}</p>
-              </div>
-            ` : ''}
-            <div class="p-3.5 rounded-xl bg-white/95 dark:bg-slate-900/95 border border-emerald-200 dark:border-emerald-800 text-xs leading-relaxed whitespace-pre-line">
-              ${keyText ? escHtml(keyText) : 'Sem padrão de resposta cadastrado nesta questão.'}
-            </div>
-            ${q.dicaBanca ? `<p class="text-xs font-bold text-amber-800 dark:text-amber-300">💡 Bizu: ${escHtml(q.dicaBanca)}</p>` : ''}
-            <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
-              <button type="button" onclick="Player.toggleDiscursiveCompleted('${q.id}')" class="px-4 py-2.5 rounded-xl text-xs font-black ${rec.completed ? 'bg-emerald-600 text-white' : 'bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900'}">
-                ${rec.completed ? '✓ Revisada / Concluída' : 'Marcar como revisada / concluída'}
-              </button>
-              <button type="button" onclick="Player.next()" class="px-4 py-2.5 rounded-xl bg-indigo-600 text-white text-xs font-black">Avançar →</button>
-            </div>
-          </div>
-        ` : ''}
-      </div>
-    `;
-  },
-
   renderQuestion() {
     if (this.qIndex >= this.questions.length) {
       if (this.mode === 'full_exam') this.finishFullExam();
@@ -706,10 +596,11 @@ const Player = {
 
     const isExam = this.mode === 'full_exam';
     const q = this.questions[this.qIndex];
-    const isDisc = !isExam && this.isDiscursiveQuestion(q);
     const total = this.questions.length;
     const pct = isExam ? Math.round((Object.keys(this.userAnswers).length / total) * 100) : Math.round((this.qIndex / total) * 100);
-    const discShort = q.disciplineId ? getDiscipline(q.disciplineId).short : '';
+    const dId = q.disciplinaId || q.disciplineId || '';
+    const discShort = dId ? getDiscipline(dId).short : '';
+    const diffBadge = getDifficultyBadge(q.dificuldade);
     const prevChoice = isExam ? this.userAnswers[this.qIndex] : undefined;
     this.answered = !isExam ? false : prevChoice !== undefined;
 
@@ -738,7 +629,7 @@ const Player = {
       </div>
     ` : '';
 
-    const optionsHtml = isDisc ? '' : `
+    const optionsHtml = `
       <div class="space-y-2.5">
         ${(q.opcoes || []).map((opt, idx) => {
           const selectedExam = isExam && prevChoice === idx;
@@ -769,14 +660,14 @@ const Player = {
         <div class="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 p-5 sm:p-6 shadow-sm space-y-4">
           <div class="flex flex-wrap items-center justify-between gap-2">
             <div class="flex flex-wrap items-center gap-1.5">
-              <span class="px-2.5 py-1 rounded-xl bg-slate-100 dark:bg-slate-800 text-[11px] font-extrabold">${escHtml([discShort, q.topicoRef || q.examBlock].filter(Boolean).join(' • ') || 'Questão')}</span>
+              <span class="px-2.5 py-1 rounded-xl bg-slate-100 dark:bg-slate-800 text-[11px] font-extrabold">${escHtml([discShort, q.assunto || q.topicoRef || q.examBlock].filter(Boolean).join(' • ') || 'Questão')}</span>
+              <span class="px-2 py-0.5 rounded-lg text-[10px] font-black ${diffBadge.cls}">${diffBadge.label}</span>
               ${isExam && q.weight ? `<span class="px-2 py-0.5 rounded-lg bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 text-[10px] font-black">Peso ${q.weight}</span>` : ''}
             </div>
-            <span class="text-[11px] font-extrabold ${isDisc ? 'text-amber-700 dark:text-amber-300' : 'text-indigo-600 dark:text-indigo-400'}">${isDisc ? '✍️ Discursiva' : '📝 Múltipla Escolha'}</span>
+            <span class="text-[11px] font-extrabold text-indigo-600 dark:text-indigo-400">📝 Objetiva</span>
           </div>
           <p class="text-sm sm:text-base font-bold leading-relaxed">${escHtml(q.enunciado)}</p>
           ${optionsHtml}
-          ${isDisc ? this.renderDiscursiveCard(q) : ''}
           ${examNavFooter}
         </div>
         <div id="q-feedback"></div>
@@ -798,7 +689,8 @@ const Player = {
     this.objectiveTotal++;
     const correctIdx = Number(q.respostaCorreta);
     const correct = Number(choiceIdx) === correctIdx;
-    if (q.disciplineId) recordDisciplinePerformance(q.disciplineId, correct);
+    const dId = q.disciplinaId || q.disciplineId || '';
+    if (dId) recordDisciplinePerformance(dId, correct);
 
     if (correct) {
       this.hits++; this.addXP(10);
@@ -854,6 +746,7 @@ const Player = {
       possiblePoints += w;
       const chosen = this.userAnswers[idx];
       const isCorrect = !!q.annulled || (chosen !== undefined && Number(chosen) === Number(q.respostaCorreta));
+      const dId = q.disciplinaId || q.disciplineId || '';
 
       if (isCorrect) {
         hits++;
@@ -862,15 +755,15 @@ const Player = {
         state.errors.push(q.id);
       }
 
-      if (!isQuickExternal && q.disciplineId) recordDisciplinePerformance(q.disciplineId, isCorrect);
-      const dKey = q.disciplineId || '_sem_materia';
+      if (!isQuickExternal && dId) recordDisciplinePerformance(dId, isCorrect);
+      const dKey = dId || '_sem_materia';
       if (!byDisc[dKey]) byDisc[dKey] = { total: 0, hits: 0, pts: 0, maxPts: 0, topics: {} };
       const dEntry = byDisc[dKey];
       dEntry.total++;
       dEntry.maxPts += w;
       if (isCorrect) { dEntry.hits++; dEntry.pts += w; }
 
-      const tKey = q.topicoRef || q.examBlock || (q.disciplineId ? getDiscipline(q.disciplineId).short : 'Geral');
+      const tKey = q.assunto || q.topicoRef || q.examBlock || (dId ? getDiscipline(dId).short : 'Geral');
       if (!dEntry.topics[tKey]) dEntry.topics[tKey] = { hits: 0, total: 0, trailId: q.trailId || '' };
       dEntry.topics[tKey].total++;
       if (isCorrect) dEntry.topics[tKey].hits++;
@@ -999,7 +892,8 @@ const Player = {
                 const ok = chosen !== undefined && Number(chosen) === Number(q.respostaCorreta);
                 const corrL = String.fromCharCode(65 + Number(q.respostaCorreta));
                 const chosL = chosen !== undefined ? String.fromCharCode(65 + Number(chosen)) : 'Branco';
-                const discLabel = q.disciplineId ? getDiscipline(q.disciplineId).short : (q.topicoRef || 'Geral');
+                const dId = q.disciplinaId || q.disciplineId || '';
+                const discLabel = dId ? getDiscipline(dId).short : (q.assunto || q.topicoRef || 'Geral');
                 return `
                   <div class="p-3 rounded-2xl border ${ok ? 'border-emerald-200 dark:border-emerald-900/50 bg-emerald-50/30' : 'border-rose-200 dark:border-rose-900/50 bg-rose-50/30'} text-xs space-y-1">
                     <div class="flex justify-between font-black">
@@ -1031,17 +925,13 @@ const Player = {
     }
   },
   renderSummary() {
-    const objTotal = this.objectiveTotal > 0
-      ? this.objectiveTotal
-      : this.questions.filter((q) => !this.isDiscursiveQuestion(q)).length;
-    const pct = objTotal ? Math.round((this.hits / objTotal) * 100) : 100;
-    const discReviewed = this.questions.filter((q) => this.isDiscursiveQuestion(q) && this.discursiveState[q.id]?.completed).length;
-    const discTotal = this.questions.filter((q) => this.isDiscursiveQuestion(q)).length;
+    const total = this.objectiveTotal > 0 ? this.objectiveTotal : this.questions.length;
+    const pct = total ? Math.round((this.hits / total) * 100) : 100;
 
     let masteredNow = false;
     if (this.mode === 'trail_quiz' && this.trail?.id) {
       const prev = state.progress[this.trail.id] || { mastered: false, bestScore: 0, readSections: {} };
-      masteredNow = objTotal > 0 ? pct === 100 : (discTotal > 0 ? discReviewed === discTotal : true);
+      masteredNow = pct === 100;
       state.progress[this.trail.id] = { ...prev, mastered: prev.mastered || masteredNow, bestScore: Math.max(prev.bestScore || 0, pct), updatedAt: todayISO(0) };
       if (masteredNow) { this.addXP(50); SRSEngine.enqueueTrail(this.trail); }
       persistState(true);
@@ -1049,12 +939,11 @@ const Player = {
     document.getElementById('player-body').innerHTML = `
       <div class="max-w-md mx-auto text-center bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 p-6 space-y-4 shadow-sm animate-fade-in">
         <div class="text-5xl">${pct === 100 ? '🏆' : pct >= 70 ? '💪' : '📚'}</div>
-        <h2 class="font-black text-2xl">${objTotal > 0 ? `${pct}% de Acerto (Objetivas)` : 'Sessão Concluída'}</h2>
-        ${objTotal > 0 ? `<p class="text-xs font-bold text-slate-500">${this.hits} de ${objTotal} objetivas corretas</p>` : ''}
-        ${discTotal > 0 ? `<p class="text-xs font-bold text-amber-700 dark:text-amber-300">✍️ Discursivas revisadas/concluídas: ${discReviewed} de ${discTotal}</p>` : ''}
+        <h2 class="font-black text-2xl">${pct}% de Acerto</h2>
+        <p class="text-xs font-bold text-slate-500">${this.hits} de ${total} questões corretas</p>
         ${this.mode === 'trail_quiz' ? (masteredNow
           ? '<div class="p-3 rounded-2xl bg-emerald-50 text-emerald-700 text-xs font-extrabold">✅ Trilha 100% Dominada! (+50 XP)</div>'
-          : '<div class="p-3 rounded-2xl bg-amber-50 text-amber-800 text-xs font-extrabold">🔒 Acerte 100% das objetivas para concluir o quiz desta trilha.</div>') : ''}
+          : '<div class="p-3 rounded-2xl bg-amber-50 text-amber-800 text-xs font-extrabold">🔒 Acerte 100% para concluir o quiz desta trilha.</div>') : ''}
         <div class="flex flex-col gap-2 pt-2">
           ${this.mode === 'trail_quiz' && !masteredNow ? `<button type="button" onclick="Player.openTrailQuiz('${this.trail.id}')" class="w-full py-3 rounded-2xl bg-indigo-600 text-white text-xs font-black">🔄 Tentar Novamente</button>` : ''}
           <button type="button" onclick="Player.close()" class="w-full py-3 rounded-2xl bg-slate-100 dark:bg-slate-800 text-xs font-extrabold">Voltar ao Painel</button>
@@ -1099,15 +988,18 @@ window.addEventListener('keydown', (e) => {
 });
 
 // =========================================================================
-// 9. CONTROLADOR PRINCIPAL (MODO INTENSIVO, IMPORTAÇÃO .DOCX / JSON,
-//    SIMULADOS VIA JSON, CARTÃO BOLHAS, SRS, ERROS E GRÁFICOS DE EVOLUÇÃO)
+// 9. CONTROLADOR PRINCIPAL (TRILHAS, BANCO FILTRADO, SIMULADOS, SRS, ERROS)
 // =========================================================================
 const App = {
   tab: 'trilhas',
   selectedDiscId: null,
   revSubTab: 'simulados',
   mgrSubTab: 'json_trails',
+  bankFilterRole: 'all',
   bankFilterDisc: 'all',
+  bankFilterAssunto: 'all',
+  bankFilterDiff: 'all',
+  bankSearchTerm: '',
   bankOnlyPriority: false,
   importDraft: null,
   importDestDisc: '',
@@ -1139,6 +1031,7 @@ const App = {
 
   setRole(roleId) {
     state.selectedRole = roleId;
+    this.bankFilterRole = roleId || 'all';
     this.selectedDiscId = null;
     const visibleDiscs = getAllDisciplines(roleId);
     if (visibleDiscs.length && !visibleDiscs.some((d) => d.id === this.importDestDisc)) this.importDestDisc = visibleDiscs[0].id;
@@ -1257,17 +1150,17 @@ const App = {
           <div>
             <p class="text-[11px] font-bold uppercase tracking-wider text-indigo-200">TrilhaPG • ${cd.daysRemaining} dia(s) até 21/02/2027 • Meta: ${getDailyTargetQuestions()}q/dia</p>
             <h2 class="font-black text-xl sm:text-2xl mt-0.5">Suas Trilhas Teóricas</h2>
-            <p class="text-xs text-indigo-100 mt-1">${mastered} de ${visibleTrails.length} trilhas dominadas (${pct}%)</p>
+            <p class="text-xs text-indigo-100 mt-1">${mastered} de ${visibleTrails.length} trilhas dominadas (${pct}%) • ${questionBankCache.length} questão(ões) no banco</p>
           </div>
           <div class="flex gap-2">
             <button type="button" onclick="App.openNewDisciplineModal()" class="px-3.5 py-2.5 rounded-2xl bg-white/15 hover:bg-white/25 text-xs font-extrabold backdrop-blur">+ Nova Matéria</button>
-            <button type="button" onclick="App.setTab('importar')" class="px-4 py-2.5 rounded-2xl bg-white text-indigo-700 text-xs font-black shadow">📥 Importar Apostila</button>
+            <button type="button" onclick="App.setTab('importar')" class="px-4 py-2.5 rounded-2xl bg-white text-indigo-700 text-xs font-black shadow">📥 Importar Conteúdo</button>
           </div>
         </div>
 
         ${discs.length === 0 ? `
           <div class="bg-white dark:bg-slate-900 rounded-3xl border border-dashed border-slate-300 dark:border-slate-700 p-8 text-center space-y-3">
-            <p class="text-sm font-bold text-slate-500">Nenhuma matéria cadastrada ainda. Crie uma matéria para começar a importar suas apostilas (.docx) e questões (JSON).</p>
+            <p class="text-sm font-bold text-slate-500">Nenhuma matéria cadastrada ainda. Crie uma matéria para importar suas apostilas (.docx) e questões (JSON).</p>
             <button type="button" onclick="App.openNewDisciplineModal()" class="px-4 py-2.5 rounded-xl bg-indigo-600 text-white text-xs font-black">+ Criar Primeira Matéria</button>
           </div>
         ` : `
@@ -1442,6 +1335,7 @@ const App = {
   viewDisciplineTrails(discId) {
     const d = getDiscipline(discId);
     const list = state.trails.filter((t) => t.disciplineId === discId).sort((a, b) => (a.order || 0) - (b.order || 0));
+    const totalDiscQuestions = list.reduce((sum, t) => sum + Player.getTrailQuestions(t).length, 0);
 
     return `
       <div class="space-y-4 animate-fade-in">
@@ -1449,6 +1343,7 @@ const App = {
           <button type="button" onclick="App.selectedDiscId=null; App.render();" class="px-3 py-1.5 rounded-xl bg-slate-200 dark:bg-slate-800 text-xs font-extrabold">← Todas as Matérias</button>
           <div class="flex flex-wrap items-center gap-2">
             ${list.length > 0 ? `<button type="button" onclick="App.exportDisciplineTrailsJson('${discId}')" class="px-3.5 py-2 rounded-xl bg-emerald-100 dark:bg-emerald-950/60 hover:bg-emerald-200 text-emerald-700 dark:text-emerald-300 text-xs font-extrabold">⬇️ Baixar JSON (${list.length})</button>` : ''}
+            ${totalDiscQuestions > 0 ? `<button type="button" onclick="App.confirmClearDiscTrailQuestions('${discId}')" class="px-3.5 py-2 rounded-xl bg-amber-100 dark:bg-amber-950/60 hover:bg-amber-200 text-amber-800 dark:text-amber-300 text-xs font-extrabold">🧹 Limpar Questões (${totalDiscQuestions})</button>` : ''}
             ${list.length > 0 ? `<button type="button" onclick="App.confirmDeleteAllTrailsInDisc('${discId}')" class="px-3.5 py-2 rounded-xl bg-rose-100 dark:bg-rose-950/60 hover:bg-rose-200 text-rose-700 dark:text-rose-300 text-xs font-extrabold">🗑️ Excluir Todas (${list.length})</button>` : ''}
             <button type="button" onclick="App.confirmDeleteDiscipline('${discId}')" class="px-3.5 py-2 rounded-xl bg-rose-50 dark:bg-rose-950/40 text-rose-600 text-xs font-extrabold">🗑️ Excluir Matéria</button>
             <button type="button" onclick="App.importDestDisc='${discId}'; App.setTab('importar');" class="px-3.5 py-2 rounded-xl bg-indigo-600 text-white text-xs font-extrabold">📥 Importar Apostila nesta Matéria</button>
@@ -1471,20 +1366,22 @@ const App = {
               const prog = state.progress[t.id] || { mastered: false, bestScore: 0, readSections: {} };
               const readCount = Object.values(prog.readSections || {}).filter(Boolean).length;
               const secTotal = (t.sections || []).length;
-              const qLen = (t.questions || []).length;
+              const qLen = Player.getTrailQuestions(t).length;
               return `
                 <div class="bg-white dark:bg-slate-900 rounded-2xl border ${prog.mastered ? 'border-emerald-300 dark:border-emerald-800' : 'border-slate-200 dark:border-slate-800'} p-4 shadow-sm flex flex-col justify-between gap-3">
                   <div>
                     <div class="flex items-center justify-between gap-1.5 mb-1.5">
                       <span class="text-[10px] font-black uppercase text-indigo-600 dark:text-indigo-400">Etapa ${idx + 1} • ${escHtml(t.breadcrumb || '')}</span>
-                      <span class="px-2 py-0.5 rounded-full text-[10px] font-black bg-slate-100 dark:bg-slate-800">${qLen > 0 ? '📝 JSON' : '📖 Teoria'}</span>
+                      <span class="px-2 py-0.5 rounded-full text-[10px] font-black bg-slate-100 dark:bg-slate-800">${qLen > 0 ? `📝 ${qLen}q` : '📖 Teoria'}</span>
                     </div>
                     <h3 class="font-black text-sm sm:text-base">${escHtml(t.title)}</h3>
                     <p class="text-xs text-slate-500 mt-0.5">${escHtml(t.subtitle)} • ${readCount}/${secTotal} lidas • ${qLen} questão(ões)</p>
                   </div>
                   <div class="flex flex-wrap items-center gap-1.5 pt-2 border-t border-slate-100 dark:border-slate-800">
-                    <button type="button" onclick="Player.openTrailRead('${t.id}')" class="flex-1 min-w-[120px] py-2 rounded-xl bg-indigo-600 text-white text-xs font-extrabold">${prog.mastered ? '✅ Revisar' : '📖 Estudar'}</button>
-                    <button type="button" onclick="App.openImportTrailQuestionsModal('${t.id}')" class="px-2.5 py-2 rounded-xl bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 text-[11px] font-extrabold" title="Importar Questões (JSON) nesta trilha">📥 Questões (JSON)</button>
+                    <button type="button" onclick="Player.openTrailRead('${t.id}')" class="flex-1 min-w-[110px] py-2 rounded-xl bg-indigo-600 text-white text-xs font-extrabold">${prog.mastered ? '✅ Revisar' : '📖 Estudar'}</button>
+                    ${qLen > 0 ? `<button type="button" onclick="Player.openTrailQuiz('${t.id}')" class="px-2.5 py-2 rounded-xl bg-indigo-100 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 text-[11px] font-extrabold" title="Resolver questões da trilha">🎯 Quiz</button>` : ''}
+                    <button type="button" onclick="App.openImportTrailQuestionsModal('${t.id}')" class="px-2.5 py-2 rounded-xl bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 text-[11px] font-extrabold" title="Importar Questões (JSON) nesta trilha">📥 JSON</button>
+                    ${qLen > 0 ? `<button type="button" onclick="App.confirmClearTrailQuestions('${t.id}')" class="px-2.5 py-2 rounded-xl bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 text-[11px] font-extrabold" title="Limpar questões desta trilha">🧹</button>` : ''}
                     <button type="button" onclick="App.confirmDeleteTrail('${t.id}')" class="px-2.5 py-2 rounded-xl bg-rose-100 dark:bg-rose-950/50 text-rose-600 text-[11px] font-extrabold" title="Excluir trilha inteira">🗑️</button>
                   </div>
                 </div>
@@ -1496,20 +1393,101 @@ const App = {
     `;
   },
 
+  confirmClearTrailQuestions(trailId) {
+    const t = state.trails.find((x) => x.id === trailId);
+    if (!t) return;
+    const count = Player.getTrailQuestions(t).length;
+    Modal.open(`
+      <div class="space-y-4">
+        <div class="flex items-center justify-between">
+          <h3 class="font-black text-base text-amber-700 dark:text-amber-300">🧹 Limpar Questões da Trilha</h3>
+          <button type="button" onclick="Modal.close()" class="text-slate-400 font-bold">✕</button>
+        </div>
+        <p class="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+          Remover <strong>${count} questão(ões)</strong> vinculadas à trilha <strong>"${escHtml(t.title)}"</strong>? A teoria da trilha será mantida.
+        </p>
+        <div class="flex gap-2">
+          <button type="button" onclick="App.clearTrailQuestions('${t.id}'); Modal.close();" class="flex-1 py-2.5 rounded-xl bg-amber-500 text-slate-950 text-xs font-black">Limpar Questões</button>
+          <button type="button" onclick="Modal.close()" class="px-4 py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-bold">Cancelar</button>
+        </div>
+      </div>
+    `);
+  },
+
+  clearTrailQuestions(trailId) {
+    const t = state.trails.find((x) => x.id === trailId);
+    if (!t) return;
+    const removedIds = new Set([
+      ...(t.questions || []).map((q) => String(q.id)),
+      ...(state.questionBank || []).filter((q) => q.trailId === trailId).map((q) => String(q.id))
+    ]);
+    t.questions = [];
+    state.questionBank = (state.questionBank || []).filter((q) => q.trailId !== trailId);
+    state.errors = (state.errors || []).filter((id) => !removedIds.has(String(id)));
+    removedIds.forEach((qid) => delete state.srs[qid]);
+    if (state.progress[trailId]) state.progress[trailId].mastered = false;
+    persistState(true, isAdminUser());
+    showToast(`Questões da trilha "${t.title}" removidas.`, 'info');
+    if (!document.getElementById('player-overlay').classList.contains('hidden') && Player.mode === 'read') Player.renderRead();
+    else this.render();
+  },
+
+  confirmClearDiscTrailQuestions(discId) {
+    const d = getDiscipline(discId);
+    const list = state.trails.filter((t) => t.disciplineId === discId);
+    const totalQ = list.reduce((sum, t) => sum + Player.getTrailQuestions(t).length, 0);
+    if (!totalQ) { showToast('Não há questões nas trilhas desta matéria.', 'warn'); return; }
+    Modal.open(`
+      <div class="space-y-4">
+        <div class="flex items-center justify-between">
+          <h3 class="font-black text-base text-amber-700 dark:text-amber-300">🧹 Limpar Questões das Trilhas</h3>
+          <button type="button" onclick="Modal.close()" class="text-slate-400 font-bold">✕</button>
+        </div>
+        <p class="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+          Remover todas as <strong>${totalQ} questão(ões)</strong> das trilhas de <strong>"${escHtml(d.short)}"</strong>? As teorias continuarão intactas.
+        </p>
+        <div class="flex gap-2">
+          <button type="button" onclick="App.clearDiscTrailQuestions('${discId}'); Modal.close();" class="flex-1 py-2.5 rounded-xl bg-amber-500 text-slate-950 text-xs font-black">Confirmar Limpeza</button>
+          <button type="button" onclick="Modal.close()" class="px-4 py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-bold">Cancelar</button>
+        </div>
+      </div>
+    `);
+  },
+
+  clearDiscTrailQuestions(discId) {
+    const list = state.trails.filter((t) => t.disciplineId === discId);
+    const trailIds = new Set(list.map((t) => t.id));
+    const removedIds = new Set();
+    list.forEach((t) => {
+      (t.questions || []).forEach((q) => removedIds.add(String(q.id)));
+      t.questions = [];
+      if (state.progress[t.id]) state.progress[t.id].mastered = false;
+    });
+    (state.questionBank || []).forEach((q) => {
+      if (trailIds.has(q.trailId)) removedIds.add(String(q.id));
+    });
+    state.questionBank = (state.questionBank || []).filter((q) => !trailIds.has(q.trailId));
+    state.errors = (state.errors || []).filter((id) => !removedIds.has(String(id)));
+    removedIds.forEach((qid) => delete state.srs[qid]);
+    persistState(true, isAdminUser());
+    showToast(`${removedIds.size} questão(ões) removida(s) das trilhas.`, 'info');
+    this.render();
+  },
+
   openImportTrailQuestionsModal(trailId) {
     const t = state.trails.find((x) => x.id === trailId);
     if (!t) return;
-    const currentCount = (t.questions || []).length;
+    const currentCount = Player.getTrailQuestions(t).length;
 
     Modal.open(`
       <div class="space-y-4">
         <div class="flex items-center justify-between">
-          <h3 class="font-black text-base">📥 Importar Questões (JSON)</h3>
+          <h3 class="font-black text-base">📥 Importar Questões Objetivas (JSON)</h3>
           <button type="button" onclick="Modal.close()" class="text-slate-400 font-bold">✕</button>
         </div>
         <div class="p-3 rounded-2xl bg-indigo-50/70 dark:bg-indigo-950/40 border border-indigo-200/70 dark:border-indigo-800/70 text-xs">
           <p class="font-black text-indigo-700 dark:text-indigo-300 truncate">${escHtml(t.title)}</p>
-          <p class="text-[11px] text-slate-500 mt-0.5">Questões atuais nesta trilha: <strong>${currentCount}</strong> • Suporta 1 ou vários .json e lote de trilhas.</p>
+          <p class="text-[11px] text-slate-500 mt-0.5">Questões atuais nesta trilha: <strong>${currentCount}</strong> • Suporta 1 ou vários .json e lote.</p>
         </div>
         <div class="space-y-2.5">
           <div class="flex flex-wrap items-center justify-between gap-2">
@@ -1518,7 +1496,7 @@ const App = {
               <input id="tq-json-file" name="tq-json-file" type="file" accept=".json" multiple class="hidden" onchange="App.handleBatchTrailJsonFiles(this.files, '${t.id}')" />
             </label>
           </div>
-          <textarea id="tq-json-raw" name="tq-json-raw" rows="7" placeholder='Cole o JSON da trilha ou um lote de trilhas/questões...' class="w-full p-3 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-mono"></textarea>
+          <textarea id="tq-json-raw" name="tq-json-raw" rows="7" placeholder='Cole o JSON de questões objetivas ou um lote...' class="w-full p-3 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-mono"></textarea>
           <div class="flex items-center gap-4 text-xs font-bold">
             <label class="flex items-center gap-1.5 cursor-pointer">
               <input type="radio" name="tq-mode" value="replace" checked class="accent-indigo-600" />
@@ -1556,36 +1534,18 @@ const App = {
     return fallbackTrailId ? state.trails.find((tr) => tr.id === fallbackTrailId) || null : null;
   },
 
-  normalizeQuestionList(rawItems, defaultTrailTitle = '') {
+  normalizeQuestionList(rawItems, defaults = {}) {
     const letterMap = { A: 0, B: 1, C: 2, D: 3, E: 4 };
+    const defaultTrailTitle = defaults.trailTitle || '';
+    const defaultDiscId = defaults.disciplineId || '';
+    const defaultTrailId = defaults.trailId || '';
+
     return rawItems.map((q, idx) => {
       if (!q || !q.enunciado) {
         throw new Error(`Questão #${idx + 1} inválida: informe "enunciado".`);
       }
-      const tipoRaw = String(q.tipo || '').trim().toLowerCase();
-      const isDisc = ['discursiva', 'discursive', 'caderno', 'aberta'].includes(tipoRaw) || (!Array.isArray(q.opcoes) && tipoRaw !== 'objetiva');
-
-      if (isDisc) {
-        const chave = Array.isArray(q.pontoChaveRevisao)
-          ? q.pontoChaveRevisao.map((p) => String(p).trim()).filter(Boolean).join('\n• ')
-          : String(q.pontoChaveRevisao || q.padraoResposta || q.fundamentacao || '').trim();
-        const formattedKey = Array.isArray(q.pontoChaveRevisao) && chave ? `• ${chave}` : chave;
-
-        return {
-          id: q.id || uid(`qd_${idx}`),
-          tipo: 'discursiva',
-          topicoRef: q.topicoRef || defaultTrailTitle || 'Discursiva',
-          enunciado: String(q.enunciado).trim(),
-          opcoes: [],
-          respostaCorreta: null,
-          pontoChaveRevisao: formattedKey,
-          fundamentacao: q.fundamentacao ? String(q.fundamentacao).trim() : formattedKey,
-          dicaBanca: q.dicaBanca ? String(q.dicaBanca).trim() : ''
-        };
-      }
-
       if (!Array.isArray(q.opcoes) || q.opcoes.length < 2) {
-        throw new Error(`Questão objetiva #${idx + 1} inválida: informe "opcoes" com ao menos 2 alternativas.`);
+        throw new Error(`Questão #${idx + 1} inválida: informe "opcoes" com ao menos 2 alternativas.`);
       }
       let ans = q.respostaCorreta;
       if (typeof ans === 'string') {
@@ -1594,12 +1554,25 @@ const App = {
       }
       ans = Number(ans);
       if (Number.isNaN(ans) || ans < 0 || ans >= q.opcoes.length) {
-        throw new Error(`Questão objetiva #${idx + 1}: "respostaCorreta" inválida.`);
+        throw new Error(`Questão #${idx + 1}: "respostaCorreta" inválida.`);
       }
+
+      const resolvedDiscId = q.disciplinaId || q.disciplineId || resolveDisciplineIdFromHint(q.disciplina || q.materia) || defaultDiscId;
+      const assuntoStr = String(q.assunto || q.topicoRef || defaultTrailTitle || 'Geral').trim();
+      const cargosArr = normalizeRolesArray(q.cargo || q.cargos || defaults.cargo || 'all');
+      const diffNorm = normalizeDifficulty(q.dificuldade || defaults.dificuldade || 'medio');
+
       return {
         id: q.id || uid(`q_${idx}`),
         tipo: 'multiple_choice',
-        topicoRef: q.topicoRef || defaultTrailTitle || 'Objetiva',
+        cargo: cargosArr,
+        disciplinaId: resolvedDiscId,
+        disciplineId: resolvedDiscId,
+        assunto: assuntoStr,
+        topicoRef: assuntoStr,
+        dificuldade: diffNorm,
+        trailId: q.trailId || defaultTrailId,
+        trailTitle: q.trailTitle || defaultTrailTitle,
         enunciado: String(q.enunciado).trim(),
         opcoes: q.opcoes.map((o) => String(o).trim()),
         respostaCorreta: ans,
@@ -1611,49 +1584,61 @@ const App = {
 
   extractQuestionsFromParsedPayload(parsed) {
     const items = [];
+    const pushFromObj = (obj, parentHint = '') => {
+      if (!obj || typeof obj !== 'object') return;
+      const hint = obj.trilhaId || obj.trailId || obj.trilhaNumero || obj.numero || obj.title || parentHint || '';
+      const meta = {
+        cargo: obj.cargo || obj.cargos,
+        disciplinaId: obj.disciplinaId || obj.disciplineId || resolveDisciplineIdFromHint(obj.disciplina || obj.materia),
+        assunto: obj.assunto,
+        dificuldade: obj.dificuldade
+      };
+      if (Array.isArray(obj.questoesObjetivas)) {
+        obj.questoesObjetivas.forEach((q) => items.push({ q: { ...meta, ...q }, hint: q.trilhaId || q.trailId || q.trilhaNumero || hint }));
+      }
+      if (Array.isArray(obj.questoes)) {
+        obj.questoes.forEach((q) => items.push({ q: { ...meta, ...q }, hint: q.trilhaId || q.trailId || q.trilhaNumero || hint }));
+      }
+      if (Array.isArray(obj.questions)) {
+        obj.questions.forEach((q) => items.push({ q: { ...meta, ...q }, hint: q.trilhaId || q.trailId || q.trilhaNumero || hint }));
+      }
+      if (Array.isArray(obj.lote)) {
+        obj.lote.forEach((sub) => this.extractQuestionsFromParsedPayload(sub).forEach((x) => items.push(x)));
+      }
+    };
+
     if (Array.isArray(parsed)) {
       parsed.forEach((entry) => {
-        if (entry && typeof entry === 'object' && (Array.isArray(entry.questions) || Array.isArray(entry.questoesObjetivas) || Array.isArray(entry.questoesDiscursivas))) {
-          const hint = entry.trilhaId || entry.trailId || entry.trilhaNumero || entry.numero || entry.title || '';
-          const subList = [
-            ...(Array.isArray(entry.questoesObjetivas) ? entry.questoesObjetivas.map((x) => ({ ...x, tipo: x.tipo || 'objetiva' })) : []),
-            ...(Array.isArray(entry.questoesDiscursivas) ? entry.questoesDiscursivas.map((x) => ({ ...x, tipo: 'discursiva' })) : []),
-            ...(Array.isArray(entry.questions) ? entry.questions : [])
-          ];
-          subList.forEach((q) => items.push({ q, hint }));
-        } else {
-          const hint = entry?.trilhaId || entry?.trailId || entry?.trilhaNumero || entry?.trilha || '';
+        if (entry && typeof entry === 'object' && (Array.isArray(entry.questions) || Array.isArray(entry.questoesObjetivas) || Array.isArray(entry.questoes))) {
+          pushFromObj(entry);
+        } else if (entry && typeof entry === 'object' && entry.enunciado) {
+          const hint = entry.trilhaId || entry.trailId || entry.trilhaNumero || entry.trilha || '';
           items.push({ q: entry, hint });
         }
       });
     } else if (parsed && typeof parsed === 'object') {
-      const hint = parsed.trilhaId || parsed.trailId || parsed.trilhaNumero || parsed.numero || parsed.title || '';
-      if (Array.isArray(parsed.questoesObjetivas)) {
-        parsed.questoesObjetivas.forEach((q) => items.push({ q: { ...q, tipo: q.tipo || 'objetiva' }, hint: q.trilhaId || q.trailId || q.trilhaNumero || hint }));
-      }
-      if (Array.isArray(parsed.questoesDiscursivas)) {
-        parsed.questoesDiscursivas.forEach((q) => items.push({ q: { ...q, tipo: 'discursiva' }, hint: q.trilhaId || q.trailId || q.trilhaNumero || hint }));
-      }
-      if (Array.isArray(parsed.questions)) {
-        parsed.questions.forEach((q) => items.push({ q, hint: q.trilhaId || q.trailId || q.trilhaNumero || hint }));
-      }
-      if (Array.isArray(parsed.lote)) {
-        parsed.lote.forEach((sub) => {
-          this.extractQuestionsFromParsedPayload(sub).forEach((x) => items.push(x));
-        });
-      }
+      pushFromObj(parsed);
     }
     return items;
   },
 
+  upsertBankQuestions(normalizedList) {
+    if (!Array.isArray(state.questionBank)) state.questionBank = [];
+    const byId = new Map(state.questionBank.map((q) => [String(q.id), q]));
+    normalizedList.forEach((nq) => {
+      byId.set(String(nq.id), nq);
+    });
+    state.questionBank = Array.from(byId.values());
+  },
+
   routeAndMergeBatchPayloads(entriesWithHints, defaultTrailId = '', appendMode = false) {
     const grouped = new Map();
-    const unmatched = [];
+    const bankOnlyRaw = [];
 
     entriesWithHints.forEach(({ q, hint }) => {
       const targetTrail = this.resolveTrailFromHint(hint, defaultTrailId);
       if (!targetTrail) {
-        unmatched.push(q);
+        bankOnlyRaw.push(q);
         return;
       }
       if (!grouped.has(targetTrail.id)) grouped.set(targetTrail.id, { trail: targetTrail, rawQs: [] });
@@ -1662,13 +1647,17 @@ const App = {
 
     const summary = [];
     grouped.forEach(({ trail, rawQs }) => {
-      const normalized = this.normalizeQuestionList(rawQs, trail.title);
+      const normalized = this.normalizeQuestionList(rawQs, {
+        trailTitle: trail.title,
+        disciplineId: trail.disciplineId,
+        trailId: trail.id
+      });
       const existing = appendMode ? [...(trail.questions || [])] : [];
-      const seenKeys = new Set(existing.map((eq) => `${eq.tipo}|${String(eq.enunciado || '').trim().toLowerCase()}`));
+      const seenKeys = new Set(existing.map((eq) => `${String(eq.enunciado || '').trim().toLowerCase()}`));
       let addedCount = 0;
 
       normalized.forEach((nq) => {
-        const key = `${nq.tipo}|${String(nq.enunciado || '').trim().toLowerCase()}`;
+        const key = String(nq.enunciado || '').trim().toLowerCase();
         if (!seenKeys.has(key)) {
           seenKeys.add(key);
           existing.push(nq);
@@ -1677,7 +1666,7 @@ const App = {
       });
 
       trail.questions = existing;
-      trail.origemIa = false;
+      this.upsertBankQuestions(normalized);
       summary.push({
         trailId: trail.id,
         title: trail.title,
@@ -1686,7 +1675,20 @@ const App = {
       });
     });
 
-    return { summary, unmatchedCount: unmatched.length };
+    if (bankOnlyRaw.length > 0) {
+      const normalizedBank = this.normalizeQuestionList(bankOnlyRaw, {
+        disciplineId: this.importDestDisc || state.customDisciplines?.[0]?.id || ''
+      });
+      this.upsertBankQuestions(normalizedBank);
+      summary.push({
+        trailId: '',
+        title: 'Banco Geral de Questões (Filtrável)',
+        importedCount: normalizedBank.length,
+        totalInTrail: normalizedBank.length
+      });
+    }
+
+    return { summary };
   },
 
   async handleBatchTrailJsonFiles(fileList, defaultTrailId = '') {
@@ -1706,13 +1708,13 @@ const App = {
 
       const appendMode = document.querySelector('input[name="tq-mode"]:checked')?.value === 'append';
       const res = this.routeAndMergeBatchPayloads(allEntries, defaultTrailId, appendMode);
-      if (!res.summary.length) throw new Error('Nenhuma trilha correspondente encontrada para rotear as questões.');
+      if (!res.summary.length) throw new Error('Nenhuma questão importada.');
 
       this.batchSummary = res.summary;
       persistState(true, isAdminUser());
       Modal.close();
       const totalImported = res.summary.reduce((a, b) => a + b.importedCount, 0);
-      showToast(`Importadas ${totalImported} questão(ões) em ${res.summary.length} trilha(s)!`, 'success');
+      showToast(`Importadas ${totalImported} questão(ões)!`, 'success');
       this.render();
     } catch (e) {
       showToast('Erro na importação em lote: ' + e.message, 'error');
@@ -1729,13 +1731,13 @@ const App = {
 
       const mode = document.querySelector('input[name="tq-mode"]:checked')?.value || 'replace';
       const res = this.routeAndMergeBatchPayloads(entries, trailId, mode === 'append');
-      if (!res.summary.length) throw new Error('Nenhuma trilha encontrada para vincular as questões.');
+      if (!res.summary.length) throw new Error('Nenhuma questão importada.');
 
       this.batchSummary = res.summary;
       persistState(true, isAdminUser());
       Modal.close();
       const totalImported = res.summary.reduce((a, b) => a + b.importedCount, 0);
-      showToast(`${totalImported} questão(ões) salva(s) em ${res.summary.length} trilha(s)!`, 'success');
+      showToast(`${totalImported} questão(ões) salva(s)!`, 'success');
 
       if (!document.getElementById('player-overlay').classList.contains('hidden') && Player.mode === 'read') {
         Player.renderRead();
@@ -1747,18 +1749,62 @@ const App = {
     }
   },
 
+  getFilteredBankQuestions() {
+    return QuestionBankIndex.query({
+      role: this.bankFilterRole,
+      disciplineId: this.bankFilterDisc,
+      assunto: this.bankFilterAssunto,
+      dificuldade: this.bankFilterDiff,
+      search: this.bankSearchTerm
+    });
+  },
+
+  startFilteredPractice() {
+    const pool = this.getFilteredBankQuestions().sort(() => Math.random() - 0.5);
+    if (!pool.length) { showToast('Nenhuma questão encontrada com os filtros atuais.', 'warn'); return; }
+    Player.openQueue('simulado', pool, `📚 Prática Filtrada (${pool.length}q)`);
+  },
+
+  createExamFromFilteredBank() {
+    const pool = this.getFilteredBankQuestions();
+    if (!pool.length) { showToast('Nenhuma questão encontrada com os filtros atuais para gerar simulado.', 'warn'); return; }
+    const discName = this.bankFilterDisc !== 'all' ? getDiscipline(this.bankFilterDisc).short : 'Todas as Matérias';
+    const assuntoLabel = this.bankFilterAssunto !== 'all' ? ` • ${this.bankFilterAssunto}` : '';
+    const diffLabel = this.bankFilterDiff !== 'all' ? ` • ${getDifficultyBadge(this.bankFilterDiff).label}` : '';
+    const roleCode = this.bankFilterRole === 'ag_adm' ? 'AGENTE_ADMINISTRATIVO' : this.bankFilterRole === 'ace' ? 'AGENTE_COMBATE_ENDEMIAS' : 'GERAL';
+
+    const examObj = {
+      id: uid('exam_filtered'),
+      roleId: this.bankFilterRole || 'all',
+      roleCode,
+      title: `Simulado — ${discName}${assuntoLabel}${diffLabel} (${pool.length}q)`,
+      durationMin: Math.max(30, pool.length * 3),
+      questions: pool.map((q, i) => ({
+        ...q,
+        id: q.id || uid(`fq_${i}`),
+        weight: Number(q.weight) || 1
+      }))
+    };
+    state.customExams.unshift(examObj);
+    persistState(true, isAdminUser());
+    this.revSubTab = 'simulados';
+    showToast(`Simulado criado com ${pool.length} questão(ões) em Cadernos & Cartões-Resposta Salvos!`, 'success');
+    this.render();
+  },
+
   viewRevisoes() {
     const dueAll = SRSEngine.getDueQuestions(false);
     const duePrio = SRSEngine.getDueQuestions(true);
-    const discs = getAllDisciplines(state.selectedRole || 'all');
-    const filteredBank = questionBankCache.filter((q) => (this.bankFilterDisc === 'all' || q.disciplineId === this.bankFilterDisc) && (!this.bankOnlyPriority || isPriorityQuestion(q)));
+    const discs = getAllDisciplines(this.bankFilterRole !== 'all' ? this.bankFilterRole : (state.selectedRole || 'all'));
+    const assuntos = QuestionBankIndex.getAssuntos(this.bankFilterDisc);
+    const filteredBank = this.getFilteredBankQuestions();
 
     return `
       <div class="space-y-5 animate-fade-in">
         <div class="flex flex-wrap gap-1.5 bg-white dark:bg-slate-900 p-1.5 rounded-2xl border border-slate-200 dark:border-slate-800 w-fit">
           <button type="button" onclick="App.revSubTab='simulados'; App.render();" class="px-3.5 py-2 rounded-xl text-xs font-extrabold ${this.revSubTab === 'simulados' ? 'bg-indigo-600 text-white' : 'text-slate-500'}">🏆 Simulados &amp; Cartão Bolhas</button>
           <button type="button" onclick="App.revSubTab='due'; App.render();" class="px-3.5 py-2 rounded-xl text-xs font-extrabold ${this.revSubTab === 'due' ? 'bg-indigo-600 text-white' : 'text-slate-500'}">🔄 Revisões SRS (${dueAll.length})</button>
-          <button type="button" onclick="App.revSubTab='bank'; App.render();" class="px-3.5 py-2 rounded-xl text-xs font-extrabold ${this.revSubTab === 'bank' ? 'bg-indigo-600 text-white' : 'text-slate-500'}">📚 Banco (${questionBankCache.length})</button>
+          <button type="button" onclick="App.revSubTab='bank'; App.render();" class="px-3.5 py-2 rounded-xl text-xs font-extrabold ${this.revSubTab === 'bank' ? 'bg-indigo-600 text-white' : 'text-slate-500'}">📚 Banco de Questões (${questionBankCache.length})</button>
         </div>
 
         ${this.revSubTab === 'simulados' ? this.renderSimuladosSubTab() : ''}
@@ -1772,24 +1818,69 @@ const App = {
                 <button type="button" onclick="App.startSRS(false)" class="px-4 py-2.5 rounded-xl bg-indigo-600 text-white text-xs font-black ${dueAll.length ? '' : 'opacity-40'}" ${dueAll.length ? '' : 'disabled'}>▶ Revisar Tudo (${dueAll.length})</button>
               </div>
             </div>
-            ${dueAll.length === 0 ? '<p class="text-xs font-bold text-emerald-600 py-4">🎉 Nenhuma revisão vencida hoje!</p>' : dueAll.slice(0, 20).map((q) => `<div class="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/70 text-xs font-bold">${escHtml(q.topicoRef)} — ${escHtml(q.enunciado.slice(0, 90))}...</div>`).join('')}
+            ${dueAll.length === 0 ? '<p class="text-xs font-bold text-emerald-600 py-4">🎉 Nenhuma revisão vencida hoje!</p>' : dueAll.slice(0, 20).map((q) => `<div class="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/70 text-xs font-bold">${escHtml(q.assunto || q.topicoRef)} — ${escHtml(q.enunciado.slice(0, 90))}...</div>`).join('')}
           </div>
         ` : ''}
 
         ${this.revSubTab === 'bank' ? `
           <div class="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 p-5 space-y-4">
-            <div class="flex flex-wrap items-center justify-between gap-2">
-              <select name="bank-filter-disc" onchange="App.bankFilterDisc=this.value; App.render();" class="px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-bold">
-                <option value="all">Todas as Matérias</option>
-                ${discs.map((d) => `<option value="${d.id}" ${this.bankFilterDisc === d.id ? 'selected' : ''}>${escHtml(d.short)}</option>`).join('')}
-              </select>
-              <button type="button" onclick="App.startSimulado()" class="px-4 py-2 rounded-xl bg-indigo-600 text-white text-xs font-black">🎯 Treino Rápido (10q)</button>
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+              <div>
+                <label class="text-[10px] font-black uppercase text-slate-400 block mb-1">Cargo</label>
+                <select name="bank-filter-role" onchange="App.bankFilterRole=this.value; App.bankFilterDisc='all'; App.bankFilterAssunto='all'; App.render();" class="w-full px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-bold">
+                  ${ROLES.map((r) => `<option value="${r.id}" ${this.bankFilterRole === r.id ? 'selected' : ''}>${escHtml(r.label)}</option>`).join('')}
+                </select>
+              </div>
+              <div>
+                <label class="text-[10px] font-black uppercase text-slate-400 block mb-1">Disciplina</label>
+                <select name="bank-filter-disc" onchange="App.bankFilterDisc=this.value; App.bankFilterAssunto='all'; App.render();" class="w-full px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-bold">
+                  <option value="all">Todas as Disciplinas</option>
+                  ${discs.map((d) => `<option value="${d.id}" ${this.bankFilterDisc === d.id ? 'selected' : ''}>${escHtml(d.short)}</option>`).join('')}
+                </select>
+              </div>
+              <div>
+                <label class="text-[10px] font-black uppercase text-slate-400 block mb-1">Assunto</label>
+                <select name="bank-filter-assunto" onchange="App.bankFilterAssunto=this.value; App.render();" class="w-full px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-bold">
+                  <option value="all">Todos os Assuntos (${assuntos.length})</option>
+                  ${assuntos.map((a) => `<option value="${escHtml(a)}" ${this.bankFilterAssunto === a ? 'selected' : ''}>${escHtml(a)}</option>`).join('')}
+                </select>
+              </div>
+              <div>
+                <label class="text-[10px] font-black uppercase text-slate-400 block mb-1">Dificuldade</label>
+                <select name="bank-filter-diff" onchange="App.bankFilterDiff=this.value; App.render();" class="w-full px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-bold">
+                  ${DIFFICULTY_LEVELS.map((dl) => `<option value="${dl.id}" ${this.bankFilterDiff === dl.id ? 'selected' : ''}>${escHtml(dl.label)}</option>`).join('')}
+                </select>
+              </div>
             </div>
+
+            <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
+              <p class="text-xs font-extrabold text-slate-500">
+                Exibindo <span class="text-indigo-600 dark:text-indigo-400">${filteredBank.length}</span> questão(ões) no banco
+              </p>
+              <div class="flex flex-wrap gap-2">
+                <button type="button" onclick="App.startFilteredPractice()" class="px-4 py-2 rounded-xl bg-indigo-600 text-white text-xs font-black">▶ Resolver Filtradas (${filteredBank.length})</button>
+                <button type="button" onclick="App.createExamFromFilteredBank()" class="px-4 py-2 rounded-xl bg-emerald-600 text-white text-xs font-black">+ Gerar Simulado do Filtro</button>
+              </div>
+            </div>
+
             <div class="space-y-2 max-h-96 overflow-y-auto">
-              ${filteredBank.slice(0, 30).map((q) => {
-                const discShort = q.disciplineId ? getDiscipline(q.disciplineId).short : (q.topicoRef || 'Geral');
-                return `<div class="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 text-xs"><p class="font-black text-indigo-600">${escHtml(discShort)}</p><p class="font-semibold">${escHtml(q.enunciado)}</p></div>`;
-              }).join('')}
+              ${filteredBank.length === 0
+                ? '<p class="text-xs text-slate-400 py-4 text-center">Nenhuma questão corresponde aos filtros selecionados.</p>'
+                : filteredBank.slice(0, 40).map((q) => {
+                  const dId = q.disciplinaId || q.disciplineId || '';
+                  const discShort = dId ? getDiscipline(dId).short : 'Sem matéria';
+                  const diffBadge = getDifficultyBadge(q.dificuldade);
+                  return `
+                    <div class="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/70 dark:border-slate-700/60 text-xs space-y-1">
+                      <div class="flex flex-wrap items-center justify-between gap-1.5">
+                        <span class="font-black text-indigo-600 dark:text-indigo-400">${escHtml(discShort)} • ${escHtml(q.assunto || 'Geral')}</span>
+                        <span class="px-2 py-0.5 rounded-lg text-[10px] font-black ${diffBadge.cls}">${diffBadge.label}</span>
+                      </div>
+                      <p class="font-semibold">${escHtml(q.enunciado)}</p>
+                    </div>
+                  `;
+                }).join('')
+              }
             </div>
           </div>
         ` : ''}
@@ -1844,7 +1935,7 @@ const App = {
                   ? 'AGENTE_ADMINISTRATIVO'
                   : ex.roleCode === 'AGENTE_COMBATE_ENDEMIAS'
                     ? 'AGENTE_COMBATE_ENDEMIAS'
-                    : (ex.roleId === 'ace' ? 'AGENTE_COMBATE_ENDEMIAS' : ex.roleId === 'ag_adm' ? 'AGENTE_ADMINISTRATIVO' : 'GERAL');
+                    : 'GERAL';
                 return `
                   <div class="p-3 rounded-2xl bg-slate-50 dark:bg-slate-800/70 flex flex-wrap items-center justify-between gap-2 text-xs">
                     <div class="min-w-0">
@@ -1891,10 +1982,6 @@ const App = {
   },
 
   startSRS(onlyPriority) { Player.openQueue('srs', SRSEngine.getDueQuestions(onlyPriority), '🔄 Revisões SRS'); },
-  startSimulado() {
-    const pool = questionBankCache.filter((q) => (this.bankFilterDisc === 'all' || q.disciplineId === this.bankFilterDisc) && (!this.bankOnlyPriority || isPriorityQuestion(q))).sort(() => Math.random() - 0.5).slice(0, 10);
-    Player.openQueue('simulado', pool, '🎯 Treino Rápido');
-  },
 
   viewImportar() {
     const discs = getAllDisciplines(state.selectedRole || 'all');
@@ -1907,7 +1994,7 @@ const App = {
         ${summary && summary.length ? `
           <div class="bg-emerald-50 dark:bg-emerald-950/35 border border-emerald-300 dark:border-emerald-800 rounded-3xl p-4 space-y-2 text-xs">
             <div class="flex items-center justify-between">
-              <p class="font-black text-emerald-800 dark:text-emerald-200">✅ Resumo da Importação de Questões por Trilha</p>
+              <p class="font-black text-emerald-800 dark:text-emerald-200">✅ Resumo da Importação de Questões</p>
               <button type="button" onclick="App.batchSummary=null; App.render();" class="text-[11px] font-bold underline">Fechar</button>
             </div>
             <div class="space-y-1">
@@ -1919,21 +2006,21 @@ const App = {
         <div class="bg-white dark:bg-slate-900 rounded-3xl border border-emerald-200 dark:border-emerald-800/70 p-5 space-y-3 shadow-sm">
           <div class="flex flex-wrap items-center justify-between gap-2">
             <div>
-              <h2 class="font-black text-base">📦 Importar Questões JSON em Lote</h2>
-              <p class="text-xs text-slate-500">Selecione múltiplos arquivos .json ou cole um lote/array com <code>trilhaId</code>/<code>trilhaNumero</code>, objetivas e discursivas.</p>
+              <h2 class="font-black text-base">📦 Importar Questões Objetivas em JSON (Banco / Trilhas / Lote)</h2>
+              <p class="text-xs text-slate-500">Selecione múltiplos arquivos .json ou cole um lote com <code>cargo</code>, <code>disciplinaId</code>, <code>assunto</code>, <code>dificuldade</code> e <code>trilhaNumero</code>/<code>trailId</code>.</p>
             </div>
             <label class="px-4 py-2.5 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black cursor-pointer shadow">
               📂 Escolher Múltiplos .JSON
               <input type="file" accept=".json" multiple class="hidden" onchange="App.handleBatchTrailJsonFiles(this.files, '')" />
             </label>
           </div>
-          <textarea id="batch-trails-json-raw" name="batch-trails-json-raw" rows="4" placeholder='[{"trilhaNumero":1,"questoesObjetivas":[...],"questoesDiscursivas":[...]}]' class="w-full p-3 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-mono"></textarea>
+          <textarea id="batch-trails-json-raw" name="batch-trails-json-raw" rows="4" placeholder='[{"cargo":["ag_adm","ace"],"disciplinaId":"...","assunto":"...","dificuldade":"medio","enunciado":"...","opcoes":["A","B","C","D"],"respostaCorreta":0}]' class="w-full p-3 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-mono"></textarea>
           <div class="flex flex-wrap items-center justify-between gap-2">
             <label class="flex items-center gap-1.5 text-xs font-bold cursor-pointer">
               <input id="batch-json-append" type="checkbox" checked class="accent-emerald-600" />
-              <span>Mesclar e deduplicar com questões já existentes na trilha</span>
+              <span>Mesclar e deduplicar com questões já existentes</span>
             </label>
-            <button type="button" onclick="App.runBatchTextareaImport()" class="px-4 py-2 rounded-xl bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 text-xs font-black">🚀 Processar Lote JSON</button>
+            <button type="button" onclick="App.runBatchTextareaImport()" class="px-4 py-2 rounded-xl bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 text-xs font-black">🚀 Processar JSON</button>
           </div>
         </div>
 
@@ -1994,20 +2081,20 @@ const App = {
   runBatchTextareaImport() {
     try {
       const raw = (document.getElementById('batch-trails-json-raw')?.value || '').trim();
-      if (!raw) throw new Error('Cole um JSON em lote primeiro.');
+      if (!raw) throw new Error('Cole um JSON primeiro.');
       const parsed = JSON.parse(raw);
       const entries = this.extractQuestionsFromParsedPayload(parsed);
       if (!entries.length) throw new Error('Nenhuma questão encontrada no JSON.');
       const appendMode = !!document.getElementById('batch-json-append')?.checked;
       const res = this.routeAndMergeBatchPayloads(entries, '', appendMode);
-      if (!res.summary.length) throw new Error('Nenhuma trilha encontrada para rotear as questões.');
+      if (!res.summary.length) throw new Error('Nenhuma questão importada.');
       this.batchSummary = res.summary;
       persistState(true, isAdminUser());
       const totalImported = res.summary.reduce((a, b) => a + b.importedCount, 0);
-      showToast(`Lote processado: ${totalImported} questão(ões) em ${res.summary.length} trilha(s)!`, 'success');
+      showToast(`Processado: ${totalImported} questão(ões) importada(s)!`, 'success');
       this.render();
     } catch (e) {
-      showToast('Erro no lote JSON: ' + e.message, 'error');
+      showToast('Erro no JSON: ' + e.message, 'error');
     }
   },
 
@@ -2094,11 +2181,13 @@ const App = {
 
   deleteTrail(trailId) {
     const target = state.trails.find((t) => t.id === trailId);
+    const qIds = new Set((state.questionBank || []).filter((q) => q.trailId === trailId).map((q) => q.id));
     if (target && Array.isArray(target.questions)) {
-      const qIds = new Set(target.questions.map((q) => q.id));
-      state.errors = (state.errors || []).filter((id) => !qIds.has(id));
-      qIds.forEach((qid) => delete state.srs[qid]);
+      target.questions.forEach((q) => qIds.add(q.id));
     }
+    state.questionBank = (state.questionBank || []).filter((q) => q.trailId !== trailId);
+    state.errors = (state.errors || []).filter((id) => !qIds.has(id));
+    qIds.forEach((qid) => delete state.srs[qid]);
     state.trails = state.trails.filter((t) => t.id !== trailId);
     delete state.progress[trailId];
     persistState(true, isAdminUser());
@@ -2169,11 +2258,16 @@ const App = {
   deleteAllTrailsInDisc(discId) {
     const toRemove = state.trails.filter((t) => t.disciplineId === discId);
     if (!toRemove.length) return;
+    const trailIds = new Set(toRemove.map((t) => t.id));
     const qIds = new Set();
     toRemove.forEach((t) => {
       delete state.progress[t.id];
       (t.questions || []).forEach((q) => qIds.add(q.id));
     });
+    (state.questionBank || []).forEach((q) => {
+      if (trailIds.has(q.trailId)) qIds.add(q.id);
+    });
+    state.questionBank = (state.questionBank || []).filter((q) => !trailIds.has(q.trailId));
     state.errors = (state.errors || []).filter((id) => !qIds.has(id));
     qIds.forEach((qid) => delete state.srs[qid]);
     state.trails = state.trails.filter((t) => t.disciplineId !== discId);
@@ -2203,6 +2297,7 @@ const App = {
 
   deleteCustomDiscipline(id) {
     this.deleteAllTrailsInDisc(id);
+    state.questionBank = (state.questionBank || []).filter((q) => (q.disciplinaId || q.disciplineId) !== id);
     state.customDisciplines = (state.customDisciplines || []).filter((d) => d.id !== id);
     if (this.selectedDiscId === id) this.selectedDiscId = null;
     persistState(true, isAdminUser());
@@ -2238,7 +2333,7 @@ const App = {
         <div class="bg-gradient-to-r from-amber-500 to-orange-500 text-slate-950 rounded-3xl p-5 flex flex-wrap items-center justify-between gap-3">
           <div>
             <h2 class="font-black text-lg">👑 Publicação Oficial Compartilhada ${state.hasUnpublishedChanges ? '• <span class="underline">Alterações Pendentes</span>' : ''}</h2>
-            <p class="text-xs font-semibold">Envia suas ${state.trails.length} trilha(s) e ${customExams.length} simulado(s) para todos os usuários logados.</p>
+            <p class="text-xs font-semibold">Envia suas ${state.trails.length} trilha(s), ${questionBankCache.length} questão(ões) e ${customExams.length} simulado(s).</p>
           </div>
           <button type="button" onclick="CloudSync.publishGlobalCatalog()" class="px-5 py-3 rounded-2xl bg-slate-950 text-white text-xs font-black">📢 Publicar para Todos</button>
         </div>
@@ -2261,7 +2356,7 @@ const App = {
                   <option value="AGENTE_COMBATE_ENDEMIAS" ${this.examImportRoleCode === 'AGENTE_COMBATE_ENDEMIAS' ? 'selected' : ''}>🦟 AGENTE_COMBATE_ENDEMIAS</option>
                 </select>
               </div>
-              <textarea id="mgr-exams-json" name="mgr-exams-json" rows="7" placeholder='{"title":"Simulado IBAM","durationMin":180,"questions":[{"disciplineId":"","weight":2,"enunciado":"...","opcoes":["A","B","C","D"],"respostaCorreta":0,"fundamentacao":"..."}]}' class="w-full p-3 rounded-2xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-mono"></textarea>
+              <textarea id="mgr-exams-json" name="mgr-exams-json" rows="7" placeholder='{"title":"Simulado","durationMin":180,"questions":[{"disciplinaId":"","assunto":"","dificuldade":"medio","weight":2,"enunciado":"...","opcoes":["A","B","C","D"],"respostaCorreta":0,"fundamentacao":"..."}]}' class="w-full p-3 rounded-2xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-mono"></textarea>
               <button type="button" onclick="App.importExamFromJson()" class="px-4 py-2.5 rounded-xl bg-emerald-600 text-white text-xs font-black">🏆 Salvar Simulado JSON</button>
             </div>
           `}
@@ -2289,8 +2384,9 @@ const App = {
           origemIa: false,
           isHighPriority: !!item.isHighPriority,
           sections: item.sections,
-          questions: item.questions || []
+          questions: Array.isArray(item.questions) ? this.normalizeQuestionList(item.questions, { trailTitle: item.title, disciplineId: destId }) : []
         };
+        if (cleanTrail.questions.length) this.upsertBankQuestions(cleanTrail.questions);
         const idx = state.trails.findIndex((x) => x.id === cleanTrail.id);
         if (idx >= 0) state.trails[idx] = cleanTrail;
         else state.trails.push(cleanTrail);
@@ -2313,24 +2409,17 @@ const App = {
         const explicitRole = normalizeRoleCode(ex.cargo || ex.roleCode || ex.roleId || selRoleCode);
         const roleId = explicitRole === 'ace' ? 'ace' : 'ag_adm';
         const roleCode = explicitRole === 'ace' ? 'AGENTE_COMBATE_ENDEMIAS' : 'AGENTE_ADMINISTRATIVO';
+        const normQs = this.normalizeQuestionList(ex.questions || [], { cargo: roleId }).map((q, i) => ({
+          ...q,
+          weight: Number((ex.questions || [])[i]?.weight) || 1
+        }));
         state.customExams.unshift({
           id: ex.id || uid('exam_json'),
           roleId,
           roleCode,
           title: ex.title || `Simulado JSON — ${roleCode}`,
-          durationMin: Number(ex.durationMin) || (roleId === 'ace' ? 210 : 180),
-          questions: (ex.questions || []).map((q, i) => ({
-            id: q.id || uid(`q_${i}`),
-            tipo: 'multiple_choice',
-            disciplineId: q.disciplineId || '',
-            weight: Number(q.weight) || 1,
-            topicoRef: q.topicoRef || `Q${i + 1}`,
-            enunciado: q.enunciado,
-            opcoes: q.opcoes || [],
-            respostaCorreta: Number(q.respostaCorreta) || 0,
-            fundamentacao: q.fundamentacao || '',
-            dicaBanca: q.dicaBanca || ''
-          }))
+          durationMin: Number(ex.durationMin) || 180,
+          questions: normQs
         });
       });
       persistState(true, true);
@@ -2437,7 +2526,7 @@ const App = {
         <div class="bg-rose-50 dark:bg-rose-950/20 rounded-3xl border border-rose-200 dark:border-rose-900 p-5 flex flex-wrap items-center justify-between gap-3">
           <div>
             <h3 class="font-black text-sm text-rose-700 dark:text-rose-400">⚠️ Zona de Perigo</h3>
-            <p class="text-xs text-rose-600/80 dark:text-rose-300/80">Apaga trilhas, progresso, SRS, erros e simulados deste dispositivo e da nuvem.</p>
+            <p class="text-xs text-rose-600/80 dark:text-rose-300/80">Apaga trilhas, banco de questões, progresso, SRS, erros e simulados deste dispositivo e da nuvem.</p>
           </div>
           <button type="button" onclick="App.openWipeModal()" class="px-4 py-2.5 rounded-xl bg-rose-600 text-white text-xs font-black">🗑️ Limpar Tudo</button>
         </div>
@@ -2468,10 +2557,10 @@ const App = {
     if (!file) return;
     try {
       const data = JSON.parse(await file.text());
-      if (!Array.isArray(data.trails)) throw new Error('Arquivo de backup inválido.');
+      if (!Array.isArray(data.trails) && !Array.isArray(data.questionBank)) throw new Error('Arquivo de backup inválido.');
       state = { ...createEmptyState(), ...data };
       persistState(true, false);
-      showToast(`Backup restaurado (${state.trails.length} trilhas)!`, 'success');
+      showToast(`Backup restaurado (${state.trails.length} trilhas, ${questionBankCache.length} questões)!`, 'success');
       this.render();
     } catch (e) {
       showToast('Erro ao restaurar backup: ' + e.message, 'error');
@@ -2485,7 +2574,7 @@ const App = {
           <h3 class="font-black text-lg text-rose-600">🗑️ Limpar Tudo</h3>
           <button type="button" onclick="Modal.close()" class="text-slate-400 font-bold">✕</button>
         </div>
-        <p class="text-xs text-slate-500">Esta ação apaga trilhas, progresso, SRS, erros e simulados no dispositivo e na nuvem. Digite <strong>ZERAR</strong> para confirmar:</p>
+        <p class="text-xs text-slate-500">Esta ação apaga trilhas, banco de questões, progresso, SRS, erros e simulados no dispositivo e na nuvem. Digite <strong>ZERAR</strong> para confirmar:</p>
         <input id="wipe-confirm-input" name="wipe-confirm-input" placeholder="Digite ZERAR" class="w-full px-3 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-rose-300 text-xs font-black uppercase" />
         <div class="flex gap-2">
           <button type="button" onclick="App.executeWipe()" class="flex-1 py-2.5 rounded-xl bg-rose-600 text-white text-xs font-black">Confirmar Limpeza</button>

@@ -29,7 +29,7 @@
       theme: { extend: { fontFamily: { sans: ['Inter', 'system-ui', 'sans-serif'] } } }
     };
   </script>
-  <!-- Mammoth.js para leitura local de .docx (estilos + tabelas + texto) -->
+  <!-- Mammoth.js para leitura local de .docx -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.8.0/mammoth.browser.min.js"></script>
   <!-- Firebase Compat SDK v10.12.2 -->
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
@@ -59,7 +59,7 @@
 
       <div id="gate-form" class="hidden space-y-4">
         <p class="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
-          Entre com sua conta para carregar suas trilhas teóricas (1 a 63), planejamento estratégico 80/20 para 21/02/2027, dashboard de evolução e simulados IBAM.
+          Entre com sua conta para carregar suas trilhas teóricas, banco de questões filtrado, dashboard de evolução e simulados.
         </p>
 
         <button type="button" onclick="AuthUI.loginGoogle()" class="w-full py-3 rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-xs font-black flex items-center justify-center gap-2 transition">
@@ -91,7 +91,7 @@
     </div>
   </div>
 
-  <!-- SHELL PRINCIPAL (VISÍVEL SOMENTE APÓS LOGIN) -->
+  <!-- SHELL PRINCIPAL -->
   <div id="app-shell" class="hidden min-h-screen flex-col">
     <!-- SIDEBAR DESKTOP -->
     <aside id="desktop-sidebar" class="hidden lg:flex fixed inset-y-0 left-0 w-64 bg-white dark:bg-slate-900 border-r border-slate-200 dark:border-slate-800 flex-col justify-between p-4 z-30">
@@ -111,7 +111,7 @@
 
         <nav class="space-y-1">
           <button type="button" onclick="App.setTab('trilhas')" data-tab="trilhas" class="nav-btn w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-xs font-extrabold transition">
-            <span>🗺️ Trilhas &amp; 80/20</span>
+            <span>🗺️ Trilhas</span>
           </button>
           <button type="button" onclick="App.setTab('evolucao')" data-tab="evolucao" class="nav-btn w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-xs font-extrabold transition">
             <span>📈 Evolução</span>
@@ -121,7 +121,7 @@
             <span class="js-due-badge hidden px-2 py-0.5 rounded-full bg-orange-500 text-white text-[10px]">0</span>
           </button>
           <button type="button" onclick="App.setTab('importar')" data-tab="importar" class="nav-btn w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-xs font-extrabold transition">
-            <span>📥 Importar Apostila</span>
+            <span>📥 Importar Conteúdo</span>
           </button>
           <button type="button" onclick="App.setTab('gerenciador')" data-tab="gerenciador" class="js-admin-only hidden nav-btn w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-xs font-extrabold transition">
             <span>🛠️ Gerenciador</span>
@@ -188,7 +188,7 @@
     </nav>
   </div>
 
-  <!-- OVERLAY PLAYER (LEITURA / QUIZ TRILHA / SRS / SIMULADO PONDERADO / BOLHAS) -->
+  <!-- OVERLAY PLAYER -->
   <div id="player-overlay" class="hidden fixed inset-0 z-50 bg-slate-50 dark:bg-slate-950 flex flex-col">
     <div class="bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 px-4 py-3 flex items-center justify-between gap-3">
       <div id="player-header-info" class="min-w-0"></div>

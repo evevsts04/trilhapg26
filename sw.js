@@ -1,4 +1,4 @@
-const CACHE_NAME = 'trilhapg-ibam-v1';
+const CACHE_NAME = 'trilhapg-ibam-v2';
 const ASSETS = [
   './',
   './index.html',

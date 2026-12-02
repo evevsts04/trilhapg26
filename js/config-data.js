@@ -74,7 +74,7 @@ const PWAInstaller = {
 };
 
 // =========================================================================
-// 3. CARGOS & UTILITÁRIOS DE DATA/ESTADO (SEM DADOS PRÉ-CONFIGURADOS)
+// 3. CARGOS, DIFICULDADES, UTILITÁRIOS & ÍNDICE DO BANCO DE QUESTÕES
 // =========================================================================
 const EXAM_DATE_ISO = '2027-02-21';
 
@@ -84,12 +84,48 @@ const ROLES = [
   { id: 'ace', label: '🦟 Agente de Combate às Endemias — ACE' }
 ];
 
+const DIFFICULTY_LEVELS = [
+  { id: 'all', label: 'Todas as Dificuldades' },
+  { id: 'facil', label: '🟢 Fácil' },
+  { id: 'medio', label: '🟡 Médio' },
+  { id: 'dificil', label: '🔴 Difícil' }
+];
+
 function normalizeRoleCode(roleVal) {
   const s = String(roleVal || '').trim().toUpperCase();
   if (['AGENTE_ADMINISTRATIVO', 'AG_ADM', 'ADM', 'ADMIN'].includes(s)) return 'ag_adm';
   if (['AGENTE_COMBATE_ENDEMIAS', 'AGENTE_DE_COMBATE_AS_ENDEMIAS', 'ACE', 'ENDEMIAS'].includes(s)) return 'ace';
-  if (['ALL', 'AMBOS'].includes(s)) return 'all';
+  if (['ALL', 'AMBOS', 'GERAL'].includes(s)) return 'all';
   return 'all';
+}
+
+function normalizeRolesArray(cargoVal) {
+  if (Array.isArray(cargoVal)) {
+    const mapped = cargoVal.map((c) => normalizeRoleCode(c)).filter(Boolean);
+    if (!mapped.length || mapped.includes('all')) return ['ag_adm', 'ace'];
+    return Array.from(new Set(mapped));
+  }
+  const single = normalizeRoleCode(cargoVal);
+  if (single === 'all') return ['ag_adm', 'ace'];
+  return [single];
+}
+
+function normalizeDifficulty(diffVal) {
+  const s = String(diffVal || '')
+    .trim()
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '');
+  if (['facil', 'easy', 'basico', 'baixa'].includes(s)) return 'facil';
+  if (['dificil', 'hard', 'avancado', 'alta'].includes(s)) return 'dificil';
+  return 'medio';
+}
+
+function getDifficultyBadge(diffId) {
+  const norm = normalizeDifficulty(diffId);
+  if (norm === 'facil') return { id: 'facil', label: '🟢 Fácil', cls: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300' };
+  if (norm === 'dificil') return { id: 'dificil', label: '🔴 Difícil', cls: 'bg-rose-100 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300' };
+  return { id: 'medio', label: '🟡 Médio', cls: 'bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300' };
 }
 
 const LS_KEYS = {
@@ -155,6 +191,7 @@ function createEmptyState() {
   return {
     trails: [],
     customDisciplines: [],
+    questionBank: [],
     customExams: [],
     selectedRole: 'all',
     modoIntensivo: false,
@@ -192,6 +229,20 @@ function getDiscipline(id) {
   return getAllDisciplines('all').find((d) => d.id === id) || { id, short: id || 'Matéria', name: id || 'Matéria', icon: '📘', roles: ['ag_adm', 'ace'] };
 }
 
+function resolveDisciplineIdFromHint(hintStr) {
+  const s = String(hintStr || '').trim();
+  if (!s) return '';
+  const all = getAllDisciplines('all');
+  const exact = all.find((d) => d.id === s);
+  if (exact) return exact.id;
+  const norm = s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  const byName = all.find((d) =>
+    d.short.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '') === norm ||
+    d.name.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').includes(norm)
+  );
+  return byName ? byName.id : '';
+}
+
 function isPriorityTrail(trail) {
   return !!trail?.isHighPriority;
 }
@@ -202,21 +253,106 @@ function isPriorityQuestion(q) {
   return isPriorityTrail(t);
 }
 
+const QuestionBankIndex = {
+  items: [],
+  byId: new Map(),
+  assuntosByDisc: new Map(),
+
+  rebuild() {
+    const map = new Map();
+
+    const addEntry = (rawQ, defaults = {}) => {
+      if (!rawQ || !rawQ.enunciado || !Array.isArray(rawQ.opcoes) || rawQ.opcoes.length < 2) return;
+      const id = String(rawQ.id || uid('q'));
+      const discId = rawQ.disciplinaId || rawQ.disciplineId || defaults.disciplineId || '';
+      const assunto = String(rawQ.assunto || rawQ.topicoRef || defaults.assunto || 'Geral').trim();
+      const cargos = normalizeRolesArray(rawQ.cargo || rawQ.cargos || defaults.cargo || 'all');
+      const dificuldade = normalizeDifficulty(rawQ.dificuldade || defaults.dificuldade || 'medio');
+      const entry = {
+        ...rawQ,
+        id,
+        tipo: 'multiple_choice',
+        cargo: cargos,
+        disciplinaId: discId,
+        disciplineId: discId,
+        assunto,
+        topicoRef: rawQ.topicoRef || assunto,
+        dificuldade,
+        trailId: rawQ.trailId || defaults.trailId || '',
+        trailTitle: rawQ.trailTitle || defaults.trailTitle || ''
+      };
+      map.set(id, entry);
+    };
+
+    // 1. Questões dedicadas do Banco de Questões
+    (state.questionBank || []).forEach((q) => addEntry(q));
+
+    // 2. Questões vinculadas às Trilhas
+    (state.trails || []).forEach((t) => {
+      (t.questions || []).forEach((q) => {
+        addEntry(q, {
+          disciplineId: t.disciplineId,
+          trailId: t.id,
+          trailTitle: t.title,
+          assunto: q.assunto || q.topicoRef || t.title
+        });
+      });
+    });
+
+    // 3. Questões de Simulados completos
+    (state.customExams || []).forEach((ex) => {
+      if (ex.isQuickKeyOnly) return;
+      (ex.questions || []).forEach((q) => {
+        addEntry(q, {
+          disciplineId: q.disciplinaId || q.disciplineId || '',
+          cargo: ex.roleId || 'all',
+          assunto: q.assunto || q.topicoRef || ex.title
+        });
+      });
+    });
+
+    this.items = Array.from(map.values());
+    this.byId = map;
+    this.assuntosByDisc = new Map();
+
+    const allAssuntos = new Set();
+    this.items.forEach((q) => {
+      if (q.assunto) {
+        allAssuntos.add(q.assunto);
+        const key = q.disciplinaId || '_geral';
+        if (!this.assuntosByDisc.has(key)) this.assuntosByDisc.set(key, new Set());
+        this.assuntosByDisc.get(key).add(q.assunto);
+      }
+    });
+    this.assuntosByDisc.set('all', allAssuntos);
+    questionBankCache = this.items;
+    return this.items;
+  },
+
+  getAssuntos(disciplineId = 'all') {
+    const set = this.assuntosByDisc.get(disciplineId || 'all') || new Set();
+    return Array.from(set).sort((a, b) => a.localeCompare(b, 'pt-BR'));
+  },
+
+  query({ role = 'all', disciplineId = 'all', assunto = 'all', dificuldade = 'all', trailId = '', search = '' } = {}) {
+    const term = String(search || '').trim().toLowerCase();
+    return this.items.filter((q) => {
+      if (role && role !== 'all' && Array.isArray(q.cargo) && !q.cargo.includes(role)) return false;
+      if (disciplineId && disciplineId !== 'all' && q.disciplinaId !== disciplineId) return false;
+      if (assunto && assunto !== 'all' && q.assunto !== assunto) return false;
+      if (dificuldade && dificuldade !== 'all' && q.dificuldade !== dificuldade) return false;
+      if (trailId && q.trailId !== trailId) return false;
+      if (term) {
+        const hay = `${q.enunciado} ${q.assunto} ${q.topicoRef}`.toLowerCase();
+        if (!hay.includes(term)) return false;
+      }
+      return true;
+    });
+  }
+};
+
 function rebuildQuestionBank() {
-  const list = [];
-  (state.trails || []).forEach((t) => {
-    (t.questions || []).forEach((q) => {
-      list.push({ ...q, trailId: t.id, trailTitle: t.title, disciplineId: t.disciplineId });
-    });
-  });
-  (state.customExams || []).forEach((ex) => {
-    if (ex.isQuickKeyOnly) return;
-    (ex.questions || []).forEach((q) => {
-      list.push({ ...q, trailId: ex.id, trailTitle: ex.title, disciplineId: q.disciplineId || '' });
-    });
-  });
-  questionBankCache = list;
-  return list;
+  return QuestionBankIndex.rebuild();
 }
 
 function recordDisciplinePerformance(disciplineId, isCorrect) {

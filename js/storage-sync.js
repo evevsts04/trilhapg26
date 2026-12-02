@@ -51,6 +51,13 @@ const LocalDB = {
   }
 };
 
+function chunkArray(arr, size = 120) {
+  const list = Array.isArray(arr) ? arr : [];
+  const out = [];
+  for (let i = 0; i < list.length; i += size) out.push(list.slice(i, i + size));
+  return out;
+}
+
 async function loadLocalState() {
   const saved = await LocalDB.get('app_state');
   if (saved && typeof saved === 'object') {
@@ -63,6 +70,7 @@ async function loadLocalState() {
       settings: { ...base.settings, ...(saved.settings || {}) },
       discStats: saved.discStats || {},
       customDisciplines: Array.isArray(saved.customDisciplines) ? saved.customDisciplines : [],
+      questionBank: Array.isArray(saved.questionBank) ? saved.questionBank : [],
       customExams: Array.isArray(saved.customExams) ? saved.customExams : [],
       examHistory: Array.isArray(saved.examHistory) ? saved.examHistory : []
     };
@@ -165,6 +173,43 @@ function updateAuthBadges() {
 const CloudSync = {
   isSignedIn() { return !!(fbDb && currentUser); },
 
+  async syncCollectionChunks(colRef, items, prefix = 'batch', chunkSize = 120) {
+    const chunks = chunkArray(items, chunkSize);
+    const snap = await colRef.get();
+    const validIds = new Set(chunks.map((_, idx) => `${prefix}_${idx}`));
+    const ops = [];
+    snap.forEach((doc) => {
+      if (!validIds.has(doc.id)) ops.push({ type: 'delete', ref: doc.ref });
+    });
+    chunks.forEach((part, idx) => {
+      ops.push({
+        type: 'set',
+        ref: colRef.doc(`${prefix}_${idx}`),
+        data: sanitizeFirestoreData({ index: idx, items: part, updatedAt: Date.now() })
+      });
+    });
+    for (let i = 0; i < ops.length; i += 350) {
+      const batch = fbDb.batch();
+      ops.slice(i, i + 350).forEach((op) => {
+        if (op.type === 'delete') batch.delete(op.ref);
+        else batch.set(op.ref, op.data);
+      });
+      await batch.commit();
+    }
+  },
+
+  async readCollectionChunks(colRef) {
+    const snap = await colRef.get();
+    const docs = [];
+    snap.forEach((d) => docs.push({ id: d.id, ...d.data() }));
+    docs.sort((a, b) => (a.index ?? 0) - (b.index ?? 0) || a.id.localeCompare(b.id));
+    const merged = [];
+    docs.forEach((d) => {
+      if (Array.isArray(d.items)) merged.push(...d.items);
+    });
+    return merged;
+  },
+
   async pushAll(showFeedback = true) {
     if (!this.isSignedIn()) return false;
     try {
@@ -172,6 +217,7 @@ const CloudSync = {
       const userRef = fbDb.collection('users').doc(currentUser.uid);
       const dadosRef = userRef.collection('ibam_dados');
       const trilhasCol = userRef.collection('ibam_trilhas');
+      const questoesCol = userRef.collection('ibam_questoes');
 
       await Promise.all([
         dadosRef.doc('meta').set(sanitizeFirestoreData({
@@ -212,8 +258,11 @@ const CloudSync = {
         });
         await batch.commit();
       }
+
+      await this.syncCollectionChunks(questoesCol, state.questionBank || [], 'bank', 120);
+
       setSyncLabel(state.hasUnpublishedChanges && isAdminUser() ? '⚠️ Alterações pendentes' : '✅ Nuvem atualizada');
-      if (showFeedback) showToast('Sincronizado com o Firebase (1 doc/trilha)!', 'success');
+      if (showFeedback) showToast('Sincronizado com o Firebase!', 'success');
       return true;
     } catch (e) {
       console.error('Erro CloudSync.pushAll:', e);
@@ -228,13 +277,14 @@ const CloudSync = {
     try {
       setSyncLabel('⏳ Baixando nuvem...');
       const userRef = fbDb.collection('users').doc(currentUser.uid);
-      const [metaSnap, resSnap, trilhasSnap] = await Promise.all([
+      const [metaSnap, resSnap, trilhasSnap, bankItems] = await Promise.all([
         userRef.collection('ibam_dados').doc('meta').get(),
         userRef.collection('ibam_dados').doc('resultados').get(),
-        userRef.collection('ibam_trilhas').get()
+        userRef.collection('ibam_trilhas').get(),
+        this.readCollectionChunks(userRef.collection('ibam_questoes'))
       ]);
 
-      if (!metaSnap.exists && trilhasSnap.empty) { await this.pushAll(false); return; }
+      if (!metaSnap.exists && trilhasSnap.empty && bankItems.length === 0) { await this.pushAll(false); return; }
 
       const cloudTrails = [];
       trilhasSnap.forEach((d) => cloudTrails.push(d.data()));
@@ -242,8 +292,9 @@ const CloudSync = {
       const res = resSnap.exists ? resSnap.data() : {};
       const cloudUpdated = Math.max(meta.updatedAt || 0, res.updatedAt || 0);
 
-      if (cloudUpdated >= (state.updatedAt || 0) || cloudTrails.length > 0) {
+      if (cloudUpdated >= (state.updatedAt || 0) || cloudTrails.length > 0 || bankItems.length > 0) {
         state.trails = cloudTrails.sort((a, b) => (a.order || 0) - (b.order || 0));
+        if (bankItems.length > 0) state.questionBank = bankItems;
         if (Array.isArray(meta.customDisciplines)) state.customDisciplines = meta.customDisciplines;
         if (Array.isArray(meta.customExams)) state.customExams = meta.customExams;
         if (typeof meta.modoIntensivo === 'boolean') state.modoIntensivo = meta.modoIntensivo;
@@ -277,6 +328,7 @@ const CloudSync = {
       setSyncLabel('⏳ Publicando catálogo...');
       const pubMetaRef = fbDb.collection('ibam_public_meta').doc('catalog');
       const pubTrailsCol = fbDb.collection('ibam_public_trilhas');
+      const pubBankCol = fbDb.collection('ibam_public_questoes');
       const publicExams = (state.customExams || []).map((ex) => ({ ...ex, isOfficialPublic: true }));
 
       await pubMetaRef.set(sanitizeFirestoreData({
@@ -303,10 +355,13 @@ const CloudSync = {
         });
         await batch.commit();
       }
+
+      await this.syncCollectionChunks(pubBankCol, state.questionBank || [], 'pub_bank', 120);
+
       state.hasUnpublishedChanges = false;
       persistState(true, false);
       setSyncLabel('✅ Catálogo publicado');
-      showToast(`📢 Publicado! ${state.trails.length} trilha(s) e ${publicExams.length} simulado(s) disponíveis para todos.`, 'success');
+      showToast(`📢 Publicado! ${state.trails.length} trilha(s), ${(state.questionBank || []).length} questão(ões) e ${publicExams.length} simulado(s).`, 'success');
       App.render();
       return true;
     } catch (e) {
@@ -321,9 +376,10 @@ const CloudSync = {
     if (!this.isSignedIn()) return 0;
     if (isAdminUser() && state.hasUnpublishedChanges) return 0;
     try {
-      const [metaSnap, trailsSnap] = await Promise.all([
+      const [metaSnap, trailsSnap, pubBankItems] = await Promise.all([
         fbDb.collection('ibam_public_meta').doc('catalog').get(),
-        fbDb.collection('ibam_public_trilhas').get()
+        fbDb.collection('ibam_public_trilhas').get(),
+        this.readCollectionChunks(fbDb.collection('ibam_public_questoes'))
       ]);
       let mergedCount = 0;
       if (metaSnap.exists) {
@@ -357,10 +413,21 @@ const CloudSync = {
         });
         state.trails.sort((a, b) => (a.order || 0) - (b.order || 0));
       }
-      if (mergedCount > 0 || !trailsSnap.empty || metaSnap.exists) {
+      if (pubBankItems.length > 0) {
+        if (!Array.isArray(state.questionBank)) state.questionBank = [];
+        const existingById = new Map(state.questionBank.map((q) => [String(q.id), q]));
+        pubBankItems.forEach((bq) => {
+          if (!existingById.has(String(bq.id))) {
+            existingById.set(String(bq.id), bq);
+            mergedCount++;
+          }
+        });
+        state.questionBank = Array.from(existingById.values());
+      }
+      if (mergedCount > 0 || !trailsSnap.empty || metaSnap.exists || pubBankItems.length > 0) {
         rebuildQuestionBank();
         await LocalDB.set('app_state', state);
-        if (!silent) showToast(`🌐 Catálogo oficial sincronizado (${state.trails.length} trilhas, ${state.customExams.length} simulados).`, 'success');
+        if (!silent) showToast(`🌐 Catálogo sincronizado (${state.trails.length} trilhas, ${questionBankCache.length} questões).`, 'success');
       }
       return mergedCount;
     } catch (e) {
@@ -372,8 +439,11 @@ const CloudSync = {
   async wipeCloud() {
     if (!this.isSignedIn()) return;
     const userRef = fbDb.collection('users').doc(currentUser.uid);
-    const snap = await userRef.collection('ibam_trilhas').get();
-    const docs = snap.docs;
+    const [trilhasSnap, bankSnap] = await Promise.all([
+      userRef.collection('ibam_trilhas').get(),
+      userRef.collection('ibam_questoes').get()
+    ]);
+    const docs = [...trilhasSnap.docs, ...bankSnap.docs];
     for (let i = 0; i < docs.length; i += 350) {
       const batch = fbDb.batch();
       docs.slice(i, i + 350).forEach((d) => batch.delete(d.ref));
