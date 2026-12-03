@@ -36,7 +36,7 @@ const IBAMTheoryEngine = {
     if (!entries.length) throw new Error(`Nenhuma alternativa válida (${validLetters.join(', ')}) encontrada no texto.`);
 
     const optLabels = validLetters.map((l) => `Alternativa ${l}`);
-    const questions = entries.map((item, i) => ({
+    const questions = entries.map((item) => ({
       id: uid(`ext_q_${item.num}`),
       tipo: 'multiple_choice',
       cargo: ['ag_adm', 'ace'],
@@ -167,7 +167,7 @@ const ExamExporter = {
 };
 
 // =========================================================================
-// 6. PARSER DE APOSTILA (.DOCX / TEXTO), FLASHCARDS E REVISÃO RÁPIDA
+// 6. PARSER DE APOSTILA (.DOCX / TEXTO), LEI SECA ESTRUTURADA & DIAGRAMAS ANSI
 // =========================================================================
 const ApostilaParser = {
   formatWordTable(tableEl) {
@@ -184,14 +184,21 @@ const ApostilaParser = {
     return `<div class="overflow-x-auto my-3 rounded-xl border border-slate-200 dark:border-slate-700"><table class="w-full text-xs border-collapse">${rowsHtml}</table></div>`;
   },
 
+  // Detecta caixas Unicode (┌─┐├─┤└─┘│), setas ASCII (--> <-- ==>), barras e árvores
   isAsciiDiagramLine(line) {
     const raw = String(line || '');
     const trimmed = raw.trim();
     if (!trimmed) return false;
-    if (/^(?:\+[-+]{3,}\+|[-=]{6,})$/.test(trimmed)) return true;
+    // Caracteres de desenho de caixa ANSI / Box-Drawing Unicode
+    if (/[┌┐└┘├┤┬┴┼─│═║╔╗╚╝╠╣╦╩╬▲▼◄►]/.test(raw)) return true;
+    // Bordas +---+ ou ===== ou -----
+    if (/^(?:\+[-=+]{2,}\+|[-=]{5,}|_{5,})$/.test(trimmed)) return true;
+    // Linhas delimitadas por pipes | ... |
     if (/^\s*\|.*\|\s*$/.test(raw)) return true;
-    if (/^\s*(?:v|\^|\||\/|\\)\s*$/i.test(trimmed)) return true;
-    if (/^\s*(?:v|\^|\||\/|\\)(?:\s+(?:v|\^|\||\/|\\))+\s*$/i.test(trimmed)) return true;
+    // Setas ASCII horizontais ou verticais
+    if (/(?:-->|<--|==>|<-+>|\|-->|\+--)/.test(raw)) return true;
+    if (/^\s*(?:v|\^|\||\/|\\|↓|↑|→|←)\s*$/i.test(trimmed)) return true;
+    if (/^\s*(?:v|\^|\||\/|\\|↓|↑)(?:\s+(?:v|\^|\||\/|\\|↓|↑))+\s*$/i.test(trimmed)) return true;
     if (/^ESQUEMA\s+VISUAL\b/i.test(trimmed)) return true;
     if (/^\[\s*[A-ZÁÉÍÓÚÂÊÔÃÕÇ][^\]]{2,80}\s*\]\s+\[\s*[A-ZÁÉÍÓÚÂÊÔÃÕÇ]/.test(trimmed)) return true;
     if (/\s{4,}(?:\*\s+|\[\s*[A-ZÁÉÍÓÚÂÊÔÃÕÇ]|\d+\.\s+[A-ZÁÉÍÓÚÂÊÔÃÕÇ])/.test(raw)) return true;
@@ -204,13 +211,56 @@ const ApostilaParser = {
     if (!trimmed) return false;
     if (this.isAsciiDiagramLine(raw)) return true;
     if (/^\s*\*\s+/.test(raw) && /\s{3,}/.test(raw)) return true;
-    if (/^\s{4,}/.test(raw) && !/^(?:\d+\.)+\s+/.test(trimmed) && !/^TRILHA\s+\d+\b/i.test(trimmed) && !/^M[ÓO]DULO\s+[IVX0-9]+\b/i.test(trimmed)) return true;
+    if (/^\s{3,}/.test(raw) && !/^(?:\d+\.)+\s+/.test(trimmed) && !/^TRILHA\s+\d+\b/i.test(trimmed) && !/^M[ÓO]DULO\s+[IVX0-9]+\b/i.test(trimmed) && !/^Art\.\s*\d+/i.test(trimmed)) return true;
     return false;
   },
 
   formatAsciiDiagramBlock(linesArr) {
     const cleaned = linesArr.map((l) => String(l || '').replace(/\r/g, ''));
     return `<pre class="ibam-ascii-diagram">${escHtml(cleaned.join('\n'))}</pre>`;
+  },
+
+  // Quebra leis coladas em texto corrido e aplica hierarquia visual (Art., §, Incisos I, II, Alíneas a))
+  splitAndFormatLegalText(plainText) {
+    let text = String(plainText || '').trim();
+    if (!text) return '';
+
+    // Insere quebras antes de dispositivos legais colados no meio de parágrafos corridos
+    text = text
+      .replace(/\s+(?=(?:Art\.|Artigo)\s*\d+[º°o]?(?:-[A-Z])?\b)/g, '\n')
+      .replace(/\s+(?=(?:§§?\s*\d+[º°o]?(?:-[A-Z])?|Par[áa]grafo\s+[úu]nico)\b)/gi, '\n')
+      .replace(/([;:])\s+(?=(?:[IVXLCDM]{1,6})\s*[-–—.)]\s+)/g, '$1\n')
+      .replace(/([;:])\s+(?=[a-z]\)\s+)/g, '$1\n');
+
+    const segments = text.split('\n').map((s) => s.trim()).filter(Boolean);
+
+    return segments.map((seg) => {
+      // 1. Caput de Artigo: Art. 1º, Art. 25-A...
+      const mArt = seg.match(/^((?:Art\.|Artigo)\s*\d+[º°o]?(?:-[A-Z])?\.?\s*[-–—]?\s*)(.*)$/i);
+      if (mArt) {
+        return `<p class="law-caput"><span class="law-art-label">${escHtml(mArt[1])}</span>${escHtml(mArt[2])}</p>`;
+      }
+
+      // 2. Parágrafo: § 1º, §§ 2º, Parágrafo único
+      const mPar = seg.match(/^((?:§§?\s*\d+[º°o]?(?:-[A-Z])?|Par[áa]grafo\s+[úu]nico)\.?\s*[-–—]?\s*)(.*)$/i);
+      if (mPar) {
+        return `<p class="law-paragrafo"><span class="law-par-label">${escHtml(mPar[1])}</span>${escHtml(mPar[2])}</p>`;
+      }
+
+      // 3. Inciso romano: I -, II –, III., IV)
+      const mInc = seg.match(/^([IVXLCDM]{1,6}\s*[-–—.)]\s+)(.*)$/);
+      if (mInc) {
+        return `<p class="law-inciso"><span class="law-inc-label">${escHtml(mInc[1])}</span>${escHtml(mInc[2])}</p>`;
+      }
+
+      // 4. Alínea: a), b), c)
+      const mAli = seg.match(/^([a-z]\)\s+)(.*)$/);
+      if (mAli) {
+        return `<p class="law-alinea"><span class="law-ali-label">${escHtml(mAli[1])}</span>${escHtml(mAli[2])}</p>`;
+      }
+
+      return `<p class="mb-2.5">${escHtml(seg)}</p>`;
+    }).join('');
   },
 
   formatExamExampleBlock(plainText) {
@@ -271,7 +321,44 @@ const ApostilaParser = {
     if (fallbackTag === 'li') {
       return `<p class="pl-5 mb-1.5">• ${escHtml(plainText)}</p>`;
     }
-    return `<p class="mb-2.5">${escHtml(plainText)}</p>`;
+    return this.splitAndFormatLegalText(plainText);
+  },
+
+  // Reprocessa seções já salvas no banco para corrigir leis em texto corrido e diagramas ANSI sem precisar reimportar
+  enhanceSavedSectionHtml(sec) {
+    if (!sec) return '';
+    const existing = String(sec.textoHtml || '');
+    // Se o usuário já fez marca-texto manual (<mark class="manual-mark">), preserva o HTML exato para não perder os destaques
+    if (/<mark\b[^>]*class="[^"]*manual-mark/i.test(existing)) {
+      return existing;
+    }
+    // Se há rawText completo, reconstrói com o parser jurídico e detector ANSI atualizado
+    if (sec.rawText && String(sec.rawText).trim()) {
+      const lines = String(sec.rawText).replace(/\r\n/g, '\n').split('\n');
+      const out = [];
+      let asciiBuf = [];
+      const flushAscii = () => {
+        if (!asciiBuf.length) return;
+        out.push(this.formatAsciiDiagramBlock(asciiBuf));
+        asciiBuf = [];
+      };
+      lines.forEach((raw) => {
+        const norm = String(raw || '').replace(/\u00a0/g, ' ');
+        const trimmed = norm.trim();
+        if (!trimmed) return;
+        if (this.isAsciiDiagramLine(norm)) {
+          asciiBuf.push(norm);
+        } else if (asciiBuf.length > 0 && this.isAsciiContinuationLine(norm)) {
+          asciiBuf.push(norm);
+        } else {
+          flushAscii();
+          out.push(this.decorateBlockHtml(trimmed, 'p'));
+        }
+      });
+      flushAscii();
+      return out.join('\n');
+    }
+    return existing;
   },
 
   extractNodesFromHtml(htmlString) {
@@ -289,6 +376,7 @@ const ApostilaParser = {
           kind: 'diagram',
           tag: 'pre',
           text: compactText,
+          rawLines: [...asciiBuf],
           html: this.formatAsciiDiagramBlock(asciiBuf)
         });
       }
@@ -313,6 +401,7 @@ const ApostilaParser = {
             kind: 'diagram',
             tag: 'pre',
             text: compactPre,
+            rawLines: rawPre.split('\n'),
             html: `<pre class="ibam-ascii-diagram">${escHtml(rawPre)}</pre>`
           });
         }
@@ -328,23 +417,30 @@ const ApostilaParser = {
         return;
       }
 
-      const rawLine = (el.textContent || '').replace(/\u00a0/g, ' ').replace(/\r/g, '');
-      const trimmedLine = rawLine.trim();
-      if (!trimmedLine) return;
+      // Preserva quebras internas (<br>) dentro de um mesmo parágrafo do Word
+      const innerWithNewlines = el.innerHTML.replace(/<br\s*\/?>/gi, '\n');
+      const tmp = document.createElement('div');
+      tmp.innerHTML = innerWithNewlines;
+      const subLines = (tmp.textContent || '').replace(/\u00a0/g, ' ').replace(/\r/g, '').split('\n');
 
-      if (this.isAsciiDiagramLine(rawLine)) {
-        asciiBuf.push(rawLine);
-      } else if (asciiBuf.length > 0 && this.isAsciiContinuationLine(rawLine)) {
-        asciiBuf.push(rawLine);
-      } else {
-        flushAscii();
-        items.push({
-          kind: 'block',
-          tag,
-          text: trimmedLine,
-          html: this.decorateBlockHtml(trimmedLine, 'p')
-        });
-      }
+      subLines.forEach((rawLine) => {
+        const trimmedLine = rawLine.trim();
+        if (!trimmedLine) return;
+
+        if (this.isAsciiDiagramLine(rawLine)) {
+          asciiBuf.push(rawLine);
+        } else if (asciiBuf.length > 0 && this.isAsciiContinuationLine(rawLine)) {
+          asciiBuf.push(rawLine);
+        } else {
+          flushAscii();
+          items.push({
+            kind: 'block',
+            tag,
+            text: trimmedLine,
+            html: this.decorateBlockHtml(trimmedLine, 'p')
+          });
+        }
+      });
     });
 
     flushAscii();
@@ -375,6 +471,7 @@ const ApostilaParser = {
                 kind: 'diagram',
                 tag: 'pre',
                 text: compact,
+                rawLines: [...asciiBuf],
                 html: this.formatAsciiDiagramBlock(asciiBuf)
               });
             }
@@ -474,7 +571,11 @@ const ApostilaParser = {
       }
 
       ensureSection(curTrail ? curTrail.title : 'Conteúdo');
-      curSection.rawParts.push(line);
+      if (it.kind === 'diagram' && Array.isArray(it.rawLines)) {
+        curSection.rawParts.push(it.rawLines.join('\n'));
+      } else {
+        curSection.rawParts.push(line);
+      }
       curSection.htmlParts.push(it.html);
     }
 

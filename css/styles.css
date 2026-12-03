@@ -1,116 +1,168 @@
-body {
-  font-family: 'Inter', system-ui, sans-serif;
-  -webkit-tap-highlight-color: transparent;
+/* =========================================================================
+TRILHAPG — ESTILOS CUSTOMIZADOS, HIERARQUIA JURÍDICA & DIAGRAMAS ASCII
+========================================================================= */
+
+{
+box-sizing: border-box;
+-webkit-tap-highlight-color: transparent;
 }
 
 .animate-fade-in {
-  animation: fadeIn .18s ease-out;
+animation: fadeIn 0.2s ease-out;
 }
 
 @keyframes fadeIn {
-  from { opacity: 0; transform: translateY(4px); }
-  to { opacity: 1; transform: translateY(0); }
+from { opacity: 0; transform: translateY(4px); }
+to { opacity: 1; transform: translateY(0); }
 }
 
-/* Marcação manual feita pelo estudante no leitor */
-.theory-text mark.manual-mark {
-  padding: 1px 4px;
-  border-radius: 5px;
-  font-weight: 700;
-  color: inherit;
+/* Marca-texto manual */
+mark.manual-mark {
+padding: 1px 4px;
+border-radius: 5px;
+font-weight: 600;
+color: inherit;
 }
-.theory-text mark.manual-mark.hl-yellow { background: #fef08a; color: #713f12; }
-.theory-text mark.manual-mark.hl-rose   { background: #fecdd3; color: #881337; }
-.theory-text mark.manual-mark.hl-blue   { background: #bfdbfe; color: #1e3a8a; }
-.theory-text mark.manual-mark.hl-purple { background: #e9d5ff; color: #581c87; }
+mark.hl-yellow { background-color: rgba(253, 224, 71, 0.55); }
+mark.hl-rose   { background-color: rgba(253, 164, 175, 0.55); }
+mark.hl-blue   { background-color: rgba(147, 197, 253, 0.55); }
+mark.hl-purple { background-color: rgba(216, 180, 254, 0.55); }
 
-.dark .theory-text mark.manual-mark.hl-yellow { background: rgba(234, 179, 8, 0.34); color: #fef08a; }
-.dark .theory-text mark.manual-mark.hl-rose   { background: rgba(244, 63, 94, 0.34); color: #fecdd3; }
-.dark .theory-text mark.manual-mark.hl-blue   { background: rgba(59, 130, 246, 0.34); color: #bfdbfe; }
-.dark .theory-text mark.manual-mark.hl-purple { background: rgba(168, 85, 247, 0.34); color: #e9d5ff; }
+/* =========================================================================
+HIERARQUIA DE LEI SECA (ARTIGOS, PARÁGRAFOS, INCISOS E ALÍNEAS)
+========================================================================= */
+.theory-text p {
+margin-bottom: 0.65rem;
+text-align: justify;
+hyphens: auto;
+}
 
-/* Blocos especiais de apostila IBAM e diagramas/esquemas em texto */
+.law-caput {
+margin-top: 0.9rem;
+margin-bottom: 0.55rem;
+padding: 0.65rem 0.85rem;
+border-left: 3.5px solid #4f46e5;
+background-color: rgba(79, 70, 229, 0.045);
+border-radius: 0 0.75rem 0.75rem 0;
+text-align: justify;
+}
+.dark .law-caput {
+background-color: rgba(99, 102, 241, 0.09);
+border-left-color: #818cf8;
+}
+
+.law-art-label {
+font-weight: 900;
+color: #3730a3;
+}
+.dark .law-art-label {
+color: #a5b4fc;
+}
+
+.law-paragrafo {
+margin-left: 1.15rem;
+margin-bottom: 0.45rem;
+padding-left: 0.65rem;
+border-left: 2px solid rgba(148, 163, 184, 0.55);
+text-align: justify;
+}
+
+.law-par-label {
+font-weight: 800;
+color: #0f766e;
+}
+.dark .law-par-label {
+color: #5eead4;
+}
+
+.law-inciso {
+margin-left: 2.1rem;
+margin-bottom: 0.4rem;
+text-align: justify;
+}
+
+.law-inc-label {
+font-weight: 800;
+color: #1e293b;
+}
+.dark .law-inc-label {
+color: #e2e8f0;
+}
+
+.law-alinea {
+margin-left: 3.1rem;
+margin-bottom: 0.35rem;
+text-align: justify;
+}
+
+.law-ali-label {
+font-weight: 800;
+color: #475569;
+}
+.dark .law-ali-label {
+color: #cbd5e1;
+}
+
+/* =========================================================================
+DIAGRAMAS ASCII / ANSI SEM QUEBRA DE LINHA (COM ROLAGEM HORIZONTAL)
+========================================================================= */
+pre.ibam-ascii-diagram {
+font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+font-size: 0.78rem;
+line-height: 1.38;
+white-space: pre !important;
+overflow-x: auto;
+word-wrap: normal;
+word-break: normal;
+padding: 0.9rem 1rem;
+margin: 0.85rem 0;
+border-radius: 0.9rem;
+background-color: #0f172a;
+color: #e2e8f0;
+border: 1px solid #334155;
+box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.25);
+}
+
+/* Callouts de exemplo e termômetro da banca */
 .ibam-callout-example {
-  background: #f8fafc;
-  border: 1px solid #e2e8f0;
-  border-left: 4px solid #4f46e5;
-  border-radius: 16px;
-  padding: 14px 16px;
-  margin: 14px 0;
+margin: 0.85rem 0;
+padding: 0.85rem 1rem;
+border-radius: 0.95rem;
+background-color: rgba(241, 245, 249, 0.85);
+border: 1px solid #cbd5e1;
 }
 .dark .ibam-callout-example {
-  background: rgba(15, 23, 42, 0.75);
-  border-color: #1e293b;
-  border-left-color: #818cf8;
-}
-
-.ibam-callout-therm {
-  background: #fffbeb;
-  border: 1px solid #fde68a;
-  border-radius: 16px;
-  padding: 12px 14px;
-  margin: 12px 0;
-}
-.dark .ibam-callout-therm {
-  background: rgba(120, 53, 15, 0.22);
-  border-color: rgba(245, 158, 11, 0.35);
-}
-
-.ibam-ascii-diagram {
-  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
-  font-size: 12px;
-  line-height: 1.45;
-  white-space: pre;
-  overflow-x: auto;
-  background: #f8fafc;
-  color: #0f172a;
-  border: 1px solid #cbd5e1;
-  border-radius: 16px;
-  padding: 14px 16px;
-  margin: 14px 0;
-}
-.dark .ibam-ascii-diagram {
-  background: #020617;
-  color: #e2e8f0;
-  border-color: #334155;
+background-color: rgba(30, 41, 59, 0.65);
+border-color: #334155;
 }
 
 .ibam-q-opt-line {
-  display: block;
-  padding: 6px 10px;
-  margin: 4px 0;
-  border-radius: 10px;
-  background: rgba(148, 163, 184, 0.08);
-  font-weight: 600;
+padding-left: 0.75rem;
 }
 
 .ibam-q-gab-line {
-  display: block;
-  padding: 10px 12px;
-  margin-top: 8px;
-  border-radius: 12px;
-  background: rgba(16, 185, 129, 0.12);
-  border: 1px solid rgba(16, 185, 129, 0.3);
+margin: 0.5rem 0 0.9rem 0;
+padding: 0.65rem 0.9rem;
+border-radius: 0.85rem;
+background-color: rgba(16, 185, 129, 0.12);
+border: 1px solid rgba(16, 185, 129, 0.35);
 }
 
-/* Modos de visualização forçados (PC / Celular) */
+.ibam-callout-therm {
+margin: 0.85rem 0;
+padding: 0.75rem 0.95rem;
+border-radius: 0.85rem;
+background-color: rgba(245, 158, 11, 0.12);
+border-left: 3.5px solid #f59e0b;
+}
+
+/* Forçar modo mobile / desktop via seletor */
 body.force-mobile #desktop-sidebar { display: none !important; }
 body.force-mobile #mobile-header { display: flex !important; }
 body.force-mobile #mobile-nav { display: flex !important; }
-body.force-mobile #app-shell {
-  max-width: 440px;
-  margin: 0 auto;
-  border-left: 1px solid rgba(148,163,184,0.2);
-  border-right: 1px solid rgba(148,163,184,0.2);
-  min-height: 100vh;
-}
-body.force-mobile #main-content { margin-left: 0 !important; padding: 1rem 1rem 5.5rem 1rem !important; }
-body.force-mobile .responsive-grid-3,
-body.force-mobile .responsive-grid-2 { grid-template-columns: repeat(1, minmax(0, 1fr)) !important; }
+body.force-mobile #main-content { margin-left: 0 !important; padding-bottom: 6rem !important; max-width: 480px !important; }
 
 body.force-desktop #desktop-sidebar { display: flex !important; }
 body.force-desktop #mobile-header { display: none !important; }
 body.force-desktop #mobile-nav { display: none !important; }
 body.force-desktop #main-content { margin-left: 16rem !important; padding-bottom: 2rem !important; }
-body.force-desktop .responsive-grid-3 { grid-template-columns: repeat(3, minmax(0, 1fr)) !important; }
-body.force-desktop .responsive-grid-2 { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }

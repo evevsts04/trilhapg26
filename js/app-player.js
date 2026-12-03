@@ -748,9 +748,7 @@ const Player = {
         <div class="space-y-4">
           ${secs.map((sec, idx) => {
             const isDone = !!readMap[idx];
-            const rawHtml = sec.textoHtml && sec.textoHtml.includes('<')
-              ? sec.textoHtml
-              : this.formatParagraphs(escHtml(sec.rawText));
+            const rawHtml = ApostilaParser.enhanceSavedSectionHtml(sec) || this.formatParagraphs(escHtml(sec.rawText));
             const hasManualMarks = /<mark\b[^>]*class="[^"]*manual-mark/i.test(rawHtml);
 
             return `
