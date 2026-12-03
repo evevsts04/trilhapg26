@@ -14,6 +14,8 @@ const ADMIN_EMAILS = [
   "everaldo.vsantos@gmail.com"
 ];
 
+const MAX_QUESTIONS_PER_TRAIL = 50;
+
 function isAdminUser() {
   if (!currentUser || !currentUser.email) return false;
   const mail = currentUser.email.trim().toLowerCase();
@@ -45,18 +47,25 @@ const PWAInstaller = {
   },
 
   updateButtons() {
-    const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent);
-    const canShow = !this.isInstalled && (!!this.deferredPrompt || isIOS);
-    document.querySelectorAll('.js-install-btn').forEach((btn) => btn.classList.toggle('hidden', !canShow));
+    document.querySelectorAll('.js-install-btn').forEach((btn) => btn.classList.remove('hidden'));
   },
 
   async promptInstall() {
+    if (this.isInstalled) {
+      showToast('✅ O TrilhaPG já está instalado neste dispositivo.', 'info');
+      return;
+    }
     if (this.deferredPrompt) {
       this.deferredPrompt.prompt();
       const { outcome } = await this.deferredPrompt.userChoice;
-      if (outcome === 'accepted') { this.deferredPrompt = null; this.updateButtons(); }
+      if (outcome === 'accepted') {
+        this.deferredPrompt = null;
+        this.isInstalled = true;
+        this.updateButtons();
+      }
       return;
     }
+    const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent);
     Modal.open(`
       <div class="space-y-4">
         <div class="flex items-center justify-between">
@@ -64,8 +73,10 @@ const PWAInstaller = {
           <button type="button" onclick="Modal.close()" class="text-slate-400 font-bold">✕</button>
         </div>
         <div class="space-y-2.5 text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
-          <p><strong>No iPhone / iPad (Safari):</strong> Toque em <strong>Compartilhar</strong> e depois em <strong>"Adicionar à Tela de Início"</strong>.</p>
-          <p><strong>No Android / PC (Chrome / Edge):</strong> Abra o menu (<strong>⋮</strong>) e clique em <strong>"Instalar aplicativo"</strong>.</p>
+          ${isIOS
+            ? `<p><strong>No iPhone / iPad (Safari):</strong> Toque no botão <strong>Compartilhar</strong> e depois em <strong>"Adicionar à Tela de Início"</strong>.</p>`
+            : `<p><strong>No Chrome / Edge (PC ou Android):</strong> Abra o menu do navegador (<strong>⋮</strong> ou <strong>⋯</strong>) e clique em <strong>"Instalar aplicativo"</strong> ou <strong>"Adicionar à tela inicial"</strong>. Em ambientes sem HTTPS (exceto localhost), o navegador pode exigir HTTPS para exibir o prompt automático.</p>`
+          }
         </div>
         <button type="button" onclick="Modal.close()" class="w-full py-2.5 rounded-xl bg-indigo-600 text-white text-xs font-extrabold">Entendi</button>
       </div>
@@ -74,14 +85,14 @@ const PWAInstaller = {
 };
 
 // =========================================================================
-// 3. CARGOS, DIFICULDADES, UTILITÁRIOS & ÍNDICE DO BANCO DE QUESTÕES
+// 3. CARGOS, DIFICULDADES, EDITAL, DISCIPLINAS & ÍNDICES
 // =========================================================================
 const EXAM_DATE_ISO = '2027-02-21';
 
 const ROLES = [
-  { id: 'all', label: '🔀 Todos os Cargos' },
-  { id: 'ag_adm', label: '🏢 Agente Administrativo' },
-  { id: 'ace', label: '🦟 Agente de Combate às Endemias — ACE' }
+  { id: 'all', label: '🔀 Ambos os Cargos (AG + ACE)' },
+  { id: 'ag_adm', label: '🏢 Agente Administrativo (AG)' },
+  { id: 'ace', label: '🦟 Agente de Combate às Endemias (ACE)' }
 ];
 
 const DIFFICULTY_LEVELS = [
@@ -93,7 +104,7 @@ const DIFFICULTY_LEVELS = [
 
 function normalizeRoleCode(roleVal) {
   const s = String(roleVal || '').trim().toUpperCase();
-  if (['AGENTE_ADMINISTRATIVO', 'AG_ADM', 'ADM', 'ADMIN'].includes(s)) return 'ag_adm';
+  if (['AGENTE_ADMINISTRATIVO', 'AG_ADM', 'AG', 'ADM', 'ADMIN'].includes(s)) return 'ag_adm';
   if (['AGENTE_COMBATE_ENDEMIAS', 'AGENTE_DE_COMBATE_AS_ENDEMIAS', 'ACE', 'ENDEMIAS'].includes(s)) return 'ace';
   if (['ALL', 'AMBOS', 'GERAL'].includes(s)) return 'all';
   return 'all';
@@ -101,9 +112,10 @@ function normalizeRoleCode(roleVal) {
 
 function normalizeRolesArray(cargoVal) {
   if (Array.isArray(cargoVal)) {
-    const mapped = cargoVal.map((c) => normalizeRoleCode(c)).filter(Boolean);
-    if (!mapped.length || mapped.includes('all')) return ['ag_adm', 'ace'];
-    return Array.from(new Set(mapped));
+    const mapped = cargoVal.map((c) => normalizeRoleCode(c)).filter((c) => c === 'ag_adm' || c === 'ace');
+    if (mapped.length) return Array.from(new Set(mapped));
+    if (cargoVal.map((c) => normalizeRoleCode(c)).includes('all')) return ['ag_adm', 'ace'];
+    return ['ag_adm', 'ace'];
   }
   const single = normalizeRoleCode(cargoVal);
   if (single === 'all') return ['ag_adm', 'ace'];
@@ -189,14 +201,19 @@ function showToast(msg, type = 'info') {
 
 function createEmptyState() {
   return {
+    profileName: '',
     trails: [],
     customDisciplines: [],
+    edital: [],
     questionBank: [],
+    userFlashcards: [],
+    adminFlashcardsCatalog: [],
     customExams: [],
     selectedRole: 'all',
     modoIntensivo: false,
     progress: {},
     srs: {},
+    fcSrs: {},
     errors: [],
     discStats: {},
     examHistory: [],
@@ -219,10 +236,19 @@ function getDailyTargetQuestions() {
   return isIntensiveMode() ? 35 : 15;
 }
 
+function getDisciplineRoles(disc) {
+  if (!disc) return ['ag_adm', 'ace'];
+  if (Array.isArray(disc.roles) && disc.roles.length) {
+    const clean = disc.roles.map((r) => normalizeRoleCode(r)).filter((r) => r === 'ag_adm' || r === 'ace');
+    if (clean.length) return Array.from(new Set(clean));
+  }
+  return ['ag_adm', 'ace'];
+}
+
 function getAllDisciplines(roleFilter = 'all') {
   const all = [...(state.customDisciplines || [])];
   if (!roleFilter || roleFilter === 'all') return all;
-  return all.filter((d) => !Array.isArray(d.roles) || d.roles.includes('all') || d.roles.includes(roleFilter));
+  return all.filter((d) => getDisciplineRoles(d).includes(roleFilter));
 }
 
 function getDiscipline(id) {
@@ -241,6 +267,61 @@ function resolveDisciplineIdFromHint(hintStr) {
     d.name.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').includes(norm)
   );
   return byName ? byName.id : '';
+}
+
+function getTrailAssunto(trail) {
+  if (!trail) return 'Geral';
+  if (trail.assunto && String(trail.assunto).trim()) return String(trail.assunto).trim();
+  const edItem = (state.edital || []).find((e) => e.trailId === trail.id || (e.disciplineId === trail.disciplineId && e.assunto));
+  if (edItem && edItem.assunto) return String(edItem.assunto).trim();
+  return String(trail.title || 'Geral').trim();
+}
+
+function getDisciplineAssuntosCatalog(disciplineId) {
+  const set = new Set();
+  (state.edital || []).forEach((ed) => {
+    if ((!disciplineId || ed.disciplineId === disciplineId) && ed.assunto) set.add(String(ed.assunto).trim());
+  });
+  (state.trails || []).forEach((t) => {
+    if (!disciplineId || t.disciplineId === disciplineId) {
+      const a = getTrailAssunto(t);
+      if (a) set.add(a);
+    }
+  });
+  (state.userFlashcards || []).forEach((fc) => {
+    if ((!disciplineId || fc.disciplineId === disciplineId) && fc.assunto) set.add(String(fc.assunto).trim());
+  });
+  (state.adminFlashcardsCatalog || []).forEach((fc) => {
+    if ((!disciplineId || fc.disciplineId === disciplineId) && fc.assunto) set.add(String(fc.assunto).trim());
+  });
+  return Array.from(set).sort((a, b) => a.localeCompare(b, 'pt-BR'));
+}
+
+function syncEditalFromTrailsAndDisciplines() {
+  const existing = Array.isArray(state.edital) ? [...state.edital] : [];
+  const byTrailId = new Map(existing.filter((e) => e.trailId).map((e) => [e.trailId, e]));
+  const updated = [];
+
+  (state.trails || []).forEach((t) => {
+    const disc = getDiscipline(t.disciplineId);
+    const roles = getDisciplineRoles(disc);
+    const assunto = t.assunto && String(t.assunto).trim() ? String(t.assunto).trim() : (byTrailId.get(t.id)?.assunto || t.title || 'Geral');
+    t.assunto = assunto;
+    updated.push({
+      id: byTrailId.get(t.id)?.id || `ed_${t.id}`,
+      cargo: roles,
+      disciplineId: t.disciplineId || '',
+      assunto,
+      trailId: t.id,
+      trailTitle: t.title
+    });
+  });
+
+  existing.forEach((e) => {
+    if (!e.trailId) updated.push(e);
+  });
+
+  state.edital = updated;
 }
 
 function isPriorityTrail(trail) {
@@ -265,10 +346,15 @@ const QuestionBankIndex = {
       if (!rawQ || !rawQ.enunciado || !Array.isArray(rawQ.opcoes) || rawQ.opcoes.length < 2) return;
       const id = String(rawQ.id || uid('q'));
       const discId = rawQ.disciplinaId || rawQ.disciplineId || defaults.disciplineId || '';
-      const assunto = String(rawQ.assunto || rawQ.topicoRef || defaults.assunto || 'Geral').trim();
-      const cargos = normalizeRolesArray(rawQ.cargo || rawQ.cargos || defaults.cargo || 'all');
+      const disc = discId ? getDiscipline(discId) : null;
+      const discRoles = disc ? getDisciplineRoles(disc) : ['ag_adm', 'ace'];
+      const cargos = rawQ.cargo || rawQ.cargos
+        ? normalizeRolesArray(rawQ.cargo || rawQ.cargos)
+        : (defaults.cargo ? normalizeRolesArray(defaults.cargo) : discRoles);
+      const assunto = String(rawQ.assunto || rawQ.topicoRef || defaults.assunto || (disc ? disc.short : 'Geral')).trim();
       const dificuldade = normalizeDifficulty(rawQ.dificuldade || defaults.dificuldade || 'medio');
-      const entry = {
+
+      map.set(id, {
         ...rawQ,
         id,
         tipo: 'multiple_choice',
@@ -276,30 +362,17 @@ const QuestionBankIndex = {
         disciplinaId: discId,
         disciplineId: discId,
         assunto,
-        topicoRef: rawQ.topicoRef || assunto,
+        topicoRef: assunto,
         dificuldade,
         trailId: rawQ.trailId || defaults.trailId || '',
         trailTitle: rawQ.trailTitle || defaults.trailTitle || ''
-      };
-      map.set(id, entry);
+      });
     };
 
-    // 1. Questões dedicadas do Banco de Questões
-    (state.questionBank || []).forEach((q) => addEntry(q));
-
-    // 2. Questões vinculadas às Trilhas
-    (state.trails || []).forEach((t) => {
-      (t.questions || []).forEach((q) => {
-        addEntry(q, {
-          disciplineId: t.disciplineId,
-          trailId: t.id,
-          trailTitle: t.title,
-          assunto: q.assunto || q.topicoRef || t.title
-        });
-      });
+    (state.questionBank || []).forEach((q) => {
+      if (!q.trailId) addEntry(q);
     });
 
-    // 3. Questões de Simulados completos
     (state.customExams || []).forEach((ex) => {
       if (ex.isQuickKeyOnly) return;
       (ex.questions || []).forEach((q) => {
@@ -324,24 +397,52 @@ const QuestionBankIndex = {
         this.assuntosByDisc.get(key).add(q.assunto);
       }
     });
+    (state.edital || []).forEach((ed) => {
+      if (ed.assunto) {
+        allAssuntos.add(ed.assunto);
+        const key = ed.disciplineId || '_geral';
+        if (!this.assuntosByDisc.has(key)) this.assuntosByDisc.set(key, new Set());
+        this.assuntosByDisc.get(key).add(ed.assunto);
+      }
+    });
+
     this.assuntosByDisc.set('all', allAssuntos);
     questionBankCache = this.items;
     return this.items;
   },
 
-  getAssuntos(disciplineId = 'all') {
-    const set = this.assuntosByDisc.get(disciplineId || 'all') || new Set();
-    return Array.from(set).sort((a, b) => a.localeCompare(b, 'pt-BR'));
+  getAssuntos(disciplineId = 'all', role = 'all') {
+    const allowedDiscs = new Set(getAllDisciplines(role).map((d) => d.id));
+    if (disciplineId && disciplineId !== 'all') {
+      const set = this.assuntosByDisc.get(disciplineId) || new Set();
+      return Array.from(set).sort((a, b) => a.localeCompare(b, 'pt-BR'));
+    }
+    const result = new Set();
+    this.items.forEach((q) => {
+      if (role && role !== 'all' && Array.isArray(q.cargo) && !q.cargo.includes(role)) return;
+      if (q.disciplinaId && role && role !== 'all' && !allowedDiscs.has(q.disciplinaId)) return;
+      if (q.assunto) result.add(q.assunto);
+    });
+    (state.edital || []).forEach((ed) => {
+      if (role && role !== 'all' && Array.isArray(ed.cargo) && !ed.cargo.includes(role)) return;
+      if (ed.assunto) result.add(ed.assunto);
+    });
+    return Array.from(result).sort((a, b) => a.localeCompare(b, 'pt-BR'));
   },
 
-  query({ role = 'all', disciplineId = 'all', assunto = 'all', dificuldade = 'all', trailId = '', search = '' } = {}) {
+  query({ role = 'all', disciplineId = 'all', assunto = 'all', dificuldade = 'all', search = '' } = {}) {
     const term = String(search || '').trim().toLowerCase();
+    const allowedDiscs = role && role !== 'all' ? new Set(getAllDisciplines(role).map((d) => d.id)) : null;
+
     return this.items.filter((q) => {
-      if (role && role !== 'all' && Array.isArray(q.cargo) && !q.cargo.includes(role)) return false;
+      if (role && role !== 'all') {
+        const matchesCargo = Array.isArray(q.cargo) && q.cargo.includes(role);
+        const matchesDiscRole = q.disciplinaId ? allowedDiscs.has(q.disciplinaId) : true;
+        if (!matchesCargo || !matchesDiscRole) return false;
+      }
       if (disciplineId && disciplineId !== 'all' && q.disciplinaId !== disciplineId) return false;
-      if (assunto && assunto !== 'all' && q.assunto !== assunto) return false;
+      if (assunto && assunto !== 'all' && String(q.assunto || '').trim() !== String(assunto).trim()) return false;
       if (dificuldade && dificuldade !== 'all' && q.dificuldade !== dificuldade) return false;
-      if (trailId && q.trailId !== trailId) return false;
       if (term) {
         const hay = `${q.enunciado} ${q.assunto} ${q.topicoRef}`.toLowerCase();
         if (!hay.includes(term)) return false;
@@ -352,6 +453,7 @@ const QuestionBankIndex = {
 };
 
 function rebuildQuestionBank() {
+  syncEditalFromTrailsAndDisciplines();
   return QuestionBankIndex.rebuild();
 }
 

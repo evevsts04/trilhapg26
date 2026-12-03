@@ -1,41 +1,8 @@
 // =========================================================================
-// 7. MOTOR DE SIMULADOS (SEM IA) + GABARITO AVULSO
+// 5. GABARITO AVULSO & EXPORTAÇÃO DE SIMULADOS (JSON / IMPRESSÃO)
 // =========================================================================
 const IBAMTheoryEngine = {
-  buildFullExamFromBank(roleId) {
-    const bp = IBAM_EXAM_BLUEPRINTS[roleId];
-    if (!bp) return null;
-    const usedIds = new Set();
-    const selected = [];
-    const allowedDiscs = new Set(getAllDisciplines(roleId).map((d) => d.id));
-
-    bp.distribution.forEach((slot) => {
-      questionBankCache.filter((q) => slot.discIds.includes(q.disciplineId) && !usedIds.has(q.id))
-        .sort(() => Math.random() - 0.5).slice(0, slot.count)
-        .forEach((q) => { usedIds.add(q.id); selected.push({ ...q, weight: slot.weight, examBlock: slot.label }); });
-    });
-    if (selected.length < bp.totalQuestions) {
-      questionBankCache.filter((q) => allowedDiscs.has(q.disciplineId) && !usedIds.has(q.id))
-        .sort(() => Math.random() - 0.5).slice(0, bp.totalQuestions - selected.length)
-        .forEach((q) => { usedIds.add(q.id); selected.push({ ...q, weight: 2, examBlock: 'Complementar' }); });
-    }
-    if (selected.length < bp.totalQuestions) {
-      questionBankCache.filter((q) => !usedIds.has(q.id))
-        .sort(() => Math.random() - 0.5).slice(0, bp.totalQuestions - selected.length)
-        .forEach((q) => { usedIds.add(q.id); selected.push({ ...q, weight: 2, examBlock: 'Banco Geral' }); });
-    }
-    return {
-      id: uid(`exam_${roleId}`),
-      roleId,
-      roleCode: bp.roleCode,
-      title: bp.title,
-      durationMin: bp.durationMin,
-      maxPoints: bp.maxPoints,
-      questions: selected.slice(0, bp.totalQuestions)
-    };
-  },
-
-  parseExternalAnswerKey(rawText, optionsCount = 4, profile = 'simple', customTitle = '', durationMin = 0) {
+  parseExternalAnswerKey(rawText, optionsCount = 4, customTitle = '', durationMin = 0) {
     const validLetters = optionsCount === 5 ? ['A', 'B', 'C', 'D', 'E'] : ['A', 'B', 'C', 'D'];
     const cleaned = String(rawText || '').toUpperCase().trim();
     if (!cleaned) throw new Error('Cole o gabarito oficial primeiro.');
@@ -68,37 +35,30 @@ const IBAMTheoryEngine = {
 
     if (!entries.length) throw new Error(`Nenhuma alternativa válida (${validLetters.join(', ')}) encontrada no texto.`);
 
-    const bp = IBAM_EXAM_BLUEPRINTS[profile];
-    const slotWeights = [];
-    if (bp) {
-      bp.distribution.forEach((slot) => {
-        for (let k = 0; k < slot.count; k++) slotWeights.push({ weight: slot.weight, discId: slot.defaultDiscId, block: slot.label });
-      });
-    }
-
     const optLabels = validLetters.map((l) => `Alternativa ${l}`);
-    const questions = entries.map((item, i) => {
-      const meta = slotWeights[i] || { weight: 1, discId: 'portugues', block: 'Prova Externa' };
-      return {
-        id: uid(`ext_q_${item.num}`),
-        tipo: 'multiple_choice',
-        disciplineId: meta.discId,
-        weight: meta.weight,
-        examBlock: meta.block,
-        topicoRef: `Questão ${String(item.num).padStart(2, '0')}`,
-        enunciado: `Questão ${String(item.num).padStart(2, '0')} do Caderno de Prova Impresso / Externo`,
-        opcoes: optLabels,
-        respostaCorreta: item.idx,
-        annulled: item.annulled,
-        fundamentacao: item.annulled ? 'Questão anulada no gabarito oficial.' : `Gabarito Oficial: Letra ${item.letter}`,
-        dicaBanca: ''
-      };
-    });
+    const questions = entries.map((item, i) => ({
+      id: uid(`ext_q_${item.num}`),
+      tipo: 'multiple_choice',
+      cargo: ['ag_adm', 'ace'],
+      disciplinaId: '',
+      disciplineId: '',
+      assunto: 'Prova Externa',
+      dificuldade: 'medio',
+      weight: 1,
+      examBlock: 'Prova Externa',
+      topicoRef: `Questão ${String(item.num).padStart(2, '0')}`,
+      enunciado: `Questão ${String(item.num).padStart(2, '0')} do Caderno de Prova Impresso / Externo`,
+      opcoes: optLabels,
+      respostaCorreta: item.idx,
+      annulled: item.annulled,
+      fundamentacao: item.annulled ? 'Questão anulada no gabarito oficial.' : `Gabarito Oficial: Letra ${item.letter}`,
+      dicaBanca: ''
+    }));
 
     return {
       id: uid('quick_key'),
-      roleId: bp ? bp.roleId : 'all',
-      roleCode: bp ? bp.roleCode : 'AMBOS',
+      roleId: 'all',
+      roleCode: 'GERAL',
       isQuickKeyOnly: true,
       optionsCount,
       title: customTitle.trim() || `Cartão-Resposta Avulso (${questions.length} questões • ${optionsCount} alt.)`,
@@ -108,13 +68,10 @@ const IBAMTheoryEngine = {
   }
 };
 
-// =========================================================================
-// 8. EXPORTAÇÃO DE SIMULADOS (JSON + CADERNO DE PROVA PDF COM BOLHAS A-D)
-// =========================================================================
 const ExamExporter = {
   downloadJson(examObj) {
     if (!examObj) return;
-    const slug = (examObj.title || 'trilhapg_ibam')
+    const slug = (examObj.title || 'trilhapg_simulado')
       .toLowerCase()
       .normalize('NFD')
       .replace(/[\u0300-\u036f]/g, '')
@@ -123,7 +80,7 @@ const ExamExporter = {
     const blob = new Blob([JSON.stringify(examObj, null, 2)], { type: 'application/json' });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
-    a.download = `${slug || 'trilhapg_ibam'}.json`;
+    a.download = `${slug || 'trilhapg_simulado'}.json`;
     a.click();
     URL.revokeObjectURL(a.href);
     showToast('Simulado exportado em JSON!', 'success');
@@ -143,10 +100,11 @@ const ExamExporter = {
     const totalQ = examObj.questions.length;
     const totalPts = examObj.questions.reduce((acc, q) => acc + (Number(q.weight) || 1), 0);
     const questionsHtml = examObj.questions.map((q, idx) => {
-      const d = getDiscipline(q.disciplineId);
+      const dId = q.disciplinaId || q.disciplineId || '';
+      const discLabel = dId ? getDiscipline(dId).short : (q.assunto || q.topicoRef || 'Geral');
       return `
         <div class="q-item">
-          <div class="q-head">QUESTÃO ${String(idx + 1).padStart(2, '0')} — ${escHtml(d.short)}${q.weight ? ` • Peso ${q.weight}` : ''}</div>
+          <div class="q-head">QUESTÃO ${String(idx + 1).padStart(2, '0')} — ${escHtml(discLabel)}${q.weight ? ` • Peso ${q.weight}` : ''}</div>
           <div class="q-enun">${escHtml(q.enunciado)}</div>
           <div class="q-opts">
             ${(q.opcoes || []).map((opt, oi) => `<div><strong>(${String.fromCharCode(65 + oi)})</strong> ${escHtml(opt)}</div>`).join('')}
@@ -199,7 +157,7 @@ const ExamExporter = {
     <span style="font-size:12px; font-weight:bold; color:#1e3a8a;">Caderno de Prova + Folha de Gabarito com Bolhas prontos.</span>
     <button onclick="window.print()" style="padding:8px 16px; background:#4f46e5; color:#fff; border:none; border-radius:6px; font-weight:bold; cursor:pointer;">🖨️ Imprimir / Salvar PDF</button>
   </div>
-  <div class="header"><h1>${escHtml(examObj.title)}</h1><p><strong>Banca:</strong> IBAM (Praia Grande) • <strong>Total:</strong> ${totalQ} questões • <strong>Pontuação Máxima:</strong> ${totalPts} pontos</p></div>
+  <div class="header"><h1>${escHtml(examObj.title)}</h1><p><strong>Total:</strong> ${totalQ} questões • <strong>Pontuação Máxima:</strong> ${totalPts} pontos</p></div>
   <div class="cols">${questionsHtml}</div>
   <div class="page-break"><div class="sheet-box"><h2 class="sheet-title">Folha Oficial de Respostas — Cartão de Bolhas</h2><p class="sheet-sub">${escHtml(examObj.title)}</p><div class="sheet-fields"><div><strong>Nome:</strong> ______________________________________________________</div><div style="margin-bottom:0;"><strong>Data:</strong> ____/____/20____ &nbsp;&nbsp; <strong>Assinatura:</strong> ______________________________</div></div><div class="bubble-grid">${renderBubbleColumn(0, half)}${totalQ > 1 ? renderBubbleColumn(half, totalQ) : ''}</div></div></div>
   <div class="page-break"><h2 style="font-size:13pt; margin-bottom:10px; border-bottom:2px solid #111; padding-bottom:6px;">GABARITO OFICIAL &amp; FUNDAMENTAÇÃO</h2>${gabaritoHtml}</div>
@@ -209,7 +167,7 @@ const ExamExporter = {
 };
 
 // =========================================================================
-// 9. PARSER DE APOSTILA (.DOCX / TEXTO) + ESQUEMAS EM TEXTO COM ROLAGEM
+// 6. PARSER DE APOSTILA (.DOCX / TEXTO), FLASHCARDS E REVISÃO RÁPIDA
 // =========================================================================
 const ApostilaParser = {
   formatWordTable(tableEl) {
@@ -398,7 +356,7 @@ const ApostilaParser = {
     return m ? Number(m[1]) : null;
   },
 
-  parse(input, disciplineId, splitLargeTopics = false, isHtml = false) {
+  parse(input, disciplineId, splitLargeTopics = false, isHtml = false, defaultAssunto = '') {
     const rawLines = isHtml
       ? []
       : String(input || '').replace(/\r\n/g, '\n').replace(/\r/g, '\n').split('\n');
@@ -557,20 +515,23 @@ const ApostilaParser = {
         const partSuffix = chunks.length > 1 ? ` (Parte ${pIdx + 1}/${chunks.length})` : '';
         const totalWords = chunk.reduce((acc, s) => acc + s.rawText.split(/\s+/).length, 0);
         const subLabel = chunk.length === 1 ? '1 unidade' : `${chunk.length} unidades`;
+        const fullTitle = `${tr.title}${partSuffix}`;
 
         finalTrails.push({
           id: uid(`tr_${disciplineId}`),
           disciplineId,
+          assunto: (defaultAssunto && defaultAssunto.trim()) || fullTitle,
           order: explicitOrder !== null ? explicitOrder + pIdx * 0.01 : existingCount + finalTrails.length + 1,
           breadcrumb: tr.breadcrumb,
-          title: `${tr.title}${partSuffix}`,
+          title: fullTitle,
           subtitle: `${subLabel} • ~${totalWords} palavras${tr.metaNote ? ' • ' + tr.metaNote : ''}`,
           readingMin: Math.min(25, Math.max(5, Math.ceil(totalWords / 170))),
           origemIa: false,
           isHighPriority: false,
           selected: true,
           sections: chunk,
-          questions: []
+          questions: [],
+          quickReview: []
         });
       });
     });
@@ -580,11 +541,59 @@ const ApostilaParser = {
       mappedSubtopics: finalTrails.reduce((sum, t) => sum + t.sections.length, 0),
       trails: finalTrails
     };
+  },
+
+  normalizeFlashcards(rawList, defaults = {}) {
+    if (!Array.isArray(rawList)) return [];
+    const defaultDiscId = defaults.disciplineId || '';
+    const defaultAssunto = defaults.assunto || 'Geral';
+    return rawList
+      .map((fc, idx) => {
+        if (!fc || typeof fc !== 'object') return null;
+        const frente = String(fc.frente || fc.pergunta || fc.front || '').trim();
+        const verso = String(fc.verso || fc.resposta || fc.back || '').trim();
+        if (!frente || !verso) return null;
+        const discId = fc.disciplinaId || fc.disciplineId || resolveDisciplineIdFromHint(fc.disciplina || fc.materia) || defaultDiscId;
+        const assunto = String(fc.assunto || defaults.assunto || defaultAssunto || 'Geral').trim();
+        return {
+          id: fc.id || uid(`fc_${idx}`),
+          disciplineId: discId,
+          assunto,
+          frente,
+          verso,
+          bizu: String(fc.bizu || fc.dica || fc.dicaBanca || '').trim()
+        };
+      })
+      .filter(Boolean);
+  },
+
+  normalizeQuickReview(rawList) {
+    if (!Array.isArray(rawList)) return [];
+    return rawList
+      .map((item, idx) => {
+        if (!item) return null;
+        if (typeof item === 'string') {
+          const txt = item.trim();
+          if (!txt) return null;
+          return { id: uid(`rr_${idx}`), titulo: `Ponto ${idx + 1}`, pontoChave: txt, excecao: '' };
+        }
+        const pontoChave = String(item.pontoChave || item.resumo || item.texto || item.regra || '').trim();
+        const titulo = String(item.titulo || item.assunto || `Ponto ${idx + 1}`).trim();
+        const excecao = String(item.excecao || item.pegadinha || item.observacao || '').trim();
+        if (!pontoChave && !excecao) return null;
+        return {
+          id: item.id || uid(`rr_${idx}`),
+          titulo,
+          pontoChave,
+          excecao
+        };
+      })
+      .filter(Boolean);
   }
 };
 
 // =========================================================================
-// 10. MOTOR SRS (COM ACELERAÇÃO NO MODO INTENSIVO)
+// 7. MOTOR SRS (QUESTÕES & FLASHCARDS COM ACELERAÇÃO NO MODO INTENSIVO)
 // =========================================================================
 const SRSEngine = {
   getIntervals(isPriority) {
@@ -595,6 +604,24 @@ const SRSEngine = {
       ? { hard: 1, good: 2, easy: 4, max: 14 }
       : { hard: 1, good: 3, easy: 7, max: 60 };
   },
+  computeNextRecord(cur, rating, isPriority = false) {
+    const iv = this.getIntervals(isPriority);
+    const base = cur || { due: todayISO(0), interval: 0, ease: 2.5, reps: 0 };
+    let nextDays = 0, reps = base.reps || 0, ease = base.ease || 2.5;
+    if (rating === 'again') {
+      nextDays = 0; reps = 0; ease = Math.max(1.3, ease - 0.2);
+    } else if (rating === 'hard') {
+      nextDays = Math.min(iv.max, Math.max(iv.hard, Math.round((base.interval || iv.hard) * 1.2)));
+      reps++; ease = Math.max(1.3, ease - 0.1);
+    } else if (rating === 'good') {
+      nextDays = reps === 0 ? iv.good : Math.min(iv.max, Math.max(iv.good, Math.round((base.interval || iv.good) * ease)));
+      reps++;
+    } else {
+      nextDays = reps === 0 ? iv.easy : Math.min(iv.max, Math.max(iv.easy, Math.round((base.interval || iv.easy) * ease * 1.3)));
+      reps++; ease = Math.min(3.0, ease + 0.1);
+    }
+    return { due: todayISO(nextDays), interval: nextDays, ease: Number(ease.toFixed(2)), reps };
+  },
   enqueueTrail(trail) {
     if (!trail || !Array.isArray(trail.questions)) return;
     const dueStart = isIntensiveMode() ? todayISO(0) : todayISO(1);
@@ -604,23 +631,21 @@ const SRSEngine = {
   },
   schedule(questionId, rating, trailId = '') {
     const t = (state.trails || []).find((x) => x.id === trailId);
-    const iv = this.getIntervals(isPriorityTrail(t));
-    const cur = state.srs[questionId] || { due: todayISO(0), interval: 0, ease: 2.5, reps: 0 };
-    let nextDays = 0, reps = cur.reps || 0, ease = cur.ease || 2.5;
-    if (rating === 'again') {
-      nextDays = 0; reps = 0; ease = Math.max(1.3, ease - 0.2);
-    } else if (rating === 'hard') {
-      nextDays = Math.min(iv.max, Math.max(iv.hard, Math.round((cur.interval || iv.hard) * 1.2)));
-      reps++; ease = Math.max(1.3, ease - 0.1);
-    } else if (rating === 'good') {
-      nextDays = reps === 0 ? iv.good : Math.min(iv.max, Math.max(iv.good, Math.round((cur.interval || iv.good) * ease)));
-      reps++;
-    } else {
-      nextDays = reps === 0 ? iv.easy : Math.min(iv.max, Math.max(iv.easy, Math.round((cur.interval || iv.easy) * ease * 1.3)));
-      reps++; ease = Math.min(3.0, ease + 0.1);
-    }
-    state.srs[questionId] = { due: todayISO(nextDays), interval: nextDays, ease: Number(ease.toFixed(2)), reps };
+    state.srs[questionId] = this.computeNextRecord(state.srs[questionId], rating, isPriorityTrail(t));
     persistState(true);
+  },
+  scheduleFlashcard(cardId, rating, disciplineId = '') {
+    if (!state.fcSrs) state.fcSrs = {};
+    const hasPrioTrail = (state.trails || []).some((t) => t.disciplineId === disciplineId && isPriorityTrail(t));
+    state.fcSrs[cardId] = this.computeNextRecord(state.fcSrs[cardId], rating, hasPrioTrail);
+    persistState(true);
+  },
+  getDueFlashcards(cardsList) {
+    const today = todayISO(0);
+    return (cardsList || []).filter((fc) => {
+      const rec = state.fcSrs?.[fc.id];
+      return !rec || rec.due <= today;
+    });
   },
   getDueQuestions(onlyPriority = false) {
     const today = todayISO(0);

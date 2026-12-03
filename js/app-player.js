@@ -1,11 +1,14 @@
 // =========================================================================
-// 8. PLAYER (LEITURA + MARCAÇÃO MANUAL + QUIZ OBJETIVO + SIMULADOS)
+// 8. PLAYER (LEITURA + MARCAÇÃO MANUAL + REVISÃO RÁPIDA + QUIZ + FLASHCARDS)
 // =========================================================================
 const Player = {
   mode: 'read',
   trail: null,
   examMeta: null,
   questions: [],
+  cards: [],
+  cardIndex: 0,
+  cardFlipped: false,
   qIndex: 0,
   hits: 0,
   objectiveTotal: 0,
@@ -17,6 +20,200 @@ const Player = {
   timerHandle: null,
   highlightMode: false,
   highlightColor: 'yellow',
+
+  openFlashcardDeck(cardsList, title = 'Revisão com Flashcards') {
+    const valid = (cardsList || []).filter((fc) => fc && fc.frente && fc.verso);
+    if (!valid.length) {
+      showToast('Nenhum flashcard disponível nesta seleção.', 'warn');
+      return;
+    }
+    this.stopTimer();
+    this.mode = 'flashcards';
+    this.trail = null;
+    this.examMeta = null;
+    this.title = title;
+    this.cards = valid;
+    this.cardIndex = 0;
+    this.cardFlipped = false;
+    document.getElementById('player-exam-timer').classList.add('hidden');
+    document.getElementById('player-overlay').classList.remove('hidden');
+    this.renderFlashcards();
+  },
+
+  flipFlashcard() {
+    this.cardFlipped = !this.cardFlipped;
+    this.renderFlashcards();
+  },
+
+  rateFlashcard(rating) {
+    const fc = this.cards[this.cardIndex];
+    if (fc) {
+      SRSEngine.scheduleFlashcard(fc.id, rating, fc.disciplineId || '');
+    }
+    if (this.cardIndex < this.cards.length - 1) {
+      this.cardIndex++;
+      this.cardFlipped = false;
+      this.renderFlashcards();
+    } else {
+      showToast('🎉 Sessão de flashcards concluída!', 'success');
+      this.close();
+    }
+  },
+
+  renderFlashcards() {
+    const total = this.cards.length;
+    const fc = this.cards[this.cardIndex];
+    if (!fc) {
+      this.close();
+      return;
+    }
+    const pct = Math.round(((this.cardIndex + 1) / total) * 100);
+    const hasPrioTrail = (state.trails || []).some((t) => t.disciplineId === fc.disciplineId && isPriorityTrail(t));
+    const iv = SRSEngine.getIntervals(hasPrioTrail);
+    const discShort = fc.disciplineId ? getDiscipline(fc.disciplineId).short : 'Geral';
+
+    document.getElementById('player-header-info').innerHTML = `
+      <p class="text-[10px] font-black uppercase tracking-wider text-violet-600 dark:text-violet-400 truncate">🃏 ${escHtml(discShort)} • ${escHtml(fc.assunto || 'Geral')}</p>
+      <h2 class="font-black text-sm sm:text-base truncate">${escHtml(this.title)} (${this.cardIndex + 1}/${total})</h2>
+    `;
+
+    document.getElementById('player-body').innerHTML = `
+      <div class="max-w-2xl mx-auto space-y-4 animate-fade-in">
+        <div class="flex items-center justify-between text-xs font-extrabold text-slate-500">
+          <span>Cartão ${this.cardIndex + 1} de ${total}</span>
+          <span>${pct}% concluído</span>
+        </div>
+
+        <div class="h-2 bg-slate-200 dark:bg-slate-800 rounded-full overflow-hidden">
+          <div class="h-full bg-violet-600 transition-all" style="width:${pct}%"></div>
+        </div>
+
+        <div onclick="Player.flipFlashcard()" class="cursor-pointer bg-white dark:bg-slate-900 rounded-3xl border-2 ${this.cardFlipped ? 'border-emerald-400 dark:border-emerald-700' : 'border-violet-300 dark:border-violet-800'} p-6 sm:p-8 shadow-sm min-h-[230px] flex flex-col justify-between gap-4 transition">
+          <div class="flex items-center justify-between text-[11px] font-black uppercase tracking-wider">
+            <span class="${this.cardFlipped ? 'text-emerald-600 dark:text-emerald-400' : 'text-violet-600 dark:text-violet-400'}">
+              ${this.cardFlipped ? '✅ Verso / Resposta' : '❓ Frente / Pergunta'}
+            </span>
+            <span class="text-slate-400">Toque ou pressione Espaço</span>
+          </div>
+
+          <div class="space-y-3 my-auto">
+            <p class="text-base sm:text-lg font-extrabold leading-relaxed">
+              ${escHtml(this.cardFlipped ? fc.verso : fc.frente)}
+            </p>
+            ${this.cardFlipped && fc.bizu ? `
+              <div class="p-3 rounded-2xl bg-amber-50 dark:bg-amber-950/35 border border-amber-200 dark:border-amber-800/70 text-xs font-bold text-amber-900 dark:text-amber-200">
+                💡 Bizu: ${escHtml(fc.bizu)}
+              </div>
+            ` : ''}
+          </div>
+
+          <div class="text-[11px] font-bold text-slate-400 text-right">
+            ${this.cardFlipped ? 'Avalie abaixo para agendar a próxima revisão espaçada' : 'Clique no cartão para revelar o verso'}
+          </div>
+        </div>
+
+        <div class="flex items-center justify-between gap-2">
+          <button type="button" onclick="if(Player.cardIndex>0){Player.cardIndex--; Player.cardFlipped=false; Player.renderFlashcards();}" class="px-4 py-2.5 rounded-xl bg-slate-200 dark:bg-slate-800 text-xs font-extrabold ${this.cardIndex === 0 ? 'opacity-40' : ''}" ${this.cardIndex === 0 ? 'disabled' : ''}>← Anterior</button>
+          <button type="button" onclick="Player.flipFlashcard()" class="px-5 py-2.5 rounded-xl bg-violet-600 hover:bg-violet-700 text-white text-xs font-black">🔄 Virar Cartão</button>
+          <button type="button" onclick="if(Player.cardIndex<Player.cards.length-1){Player.cardIndex++; Player.cardFlipped=false; Player.renderFlashcards();}else{Player.close();}" class="px-4 py-2.5 rounded-xl bg-slate-200 dark:bg-slate-800 text-xs font-extrabold">Próximo →</button>
+        </div>
+
+        ${this.cardFlipped ? `
+          <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-3.5 space-y-2">
+            <p class="text-[11px] font-black text-slate-500">Agendar revisão espaçada (SRS):</p>
+            <div class="grid grid-cols-4 gap-2">
+              <button type="button" onclick="Player.rateFlashcard('again')" class="py-2 rounded-xl bg-rose-100 text-rose-700 text-xs font-black">Errei<br><span class="text-[10px]">Hoje</span></button>
+              <button type="button" onclick="Player.rateFlashcard('hard')" class="py-2 rounded-xl bg-amber-100 text-amber-800 text-xs font-black">Difícil<br><span class="text-[10px]">${iv.hard}d</span></button>
+              <button type="button" onclick="Player.rateFlashcard('good')" class="py-2 rounded-xl bg-emerald-100 text-emerald-800 text-xs font-black">Bom<br><span class="text-[10px]">${iv.good}d</span></button>
+              <button type="button" onclick="Player.rateFlashcard('easy')" class="py-2 rounded-xl bg-sky-100 text-sky-800 text-xs font-black">Fácil<br><span class="text-[10px]">${iv.easy}d</span></button>
+            </div>
+          </div>
+        ` : ''}
+      </div>
+    `;
+  },
+
+  getTrailQuickReview(trail) {
+    if (!trail) return [];
+    const list = Array.isArray(trail.quickReview)
+      ? trail.quickReview
+      : (Array.isArray(trail.revisaoRapida) ? trail.revisaoRapida : []);
+    return ApostilaParser.normalizeQuickReview(list);
+  },
+
+  openTrailQuickReview(trailId) {
+    const t = state.trails.find((x) => x.id === trailId);
+    if (!t) return;
+    const items = this.getTrailQuickReview(t);
+    if (!items.length) {
+      showToast('Nenhum item de Revisão Rápida cadastrado nesta trilha.', 'warn');
+      return;
+    }
+    this.stopTimer();
+    this.mode = 'quick_review';
+    this.trail = t;
+    this.examMeta = null;
+    this.title = `Revisão Rápida — ${t.title}`;
+    this.cards = items;
+    this.cardIndex = 0;
+    document.getElementById('player-exam-timer').classList.add('hidden');
+    document.getElementById('player-overlay').classList.remove('hidden');
+    this.renderQuickReview();
+  },
+
+  renderQuickReview() {
+    const items = this.cards || [];
+    const cur = items[this.cardIndex] || items[0];
+    if (!cur) {
+      this.mode = 'read';
+      this.renderRead();
+      return;
+    }
+
+    document.getElementById('player-header-info').innerHTML = `
+      <p class="text-[10px] font-black uppercase tracking-wider text-amber-600 dark:text-amber-400 truncate">⚡ Revisão Rápida • Pontos-Chave</p>
+      <h2 class="font-black text-sm sm:text-base truncate">${escHtml(this.title)} (${items.length} ${items.length === 1 ? 'item' : 'itens'})</h2>
+    `;
+
+    document.getElementById('player-body').innerHTML = `
+      <div class="max-w-3xl mx-auto space-y-4 animate-fade-in">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <button type="button" onclick="Player.mode='read'; Player.renderRead();" class="px-3 py-1.5 rounded-xl bg-slate-200 dark:bg-slate-800 text-xs font-extrabold">← Voltar à Leitura</button>
+          <span class="text-xs font-extrabold text-slate-500">Item em foco: ${this.cardIndex + 1} de ${items.length}</span>
+        </div>
+
+        <div class="bg-white dark:bg-slate-900 rounded-3xl border-2 border-amber-300 dark:border-amber-800 p-5 sm:p-6 shadow-sm space-y-3">
+          <div class="flex items-center justify-between gap-2">
+            <span class="px-3 py-1 rounded-xl bg-amber-100 dark:bg-amber-950/60 text-amber-900 dark:text-amber-200 text-xs font-black">${escHtml(cur.titulo || `Ponto ${this.cardIndex + 1}`)}</span>
+            <span class="text-[11px] font-extrabold text-slate-400">Destaque Rápido</span>
+          </div>
+          ${cur.pontoChave ? `<p class="text-sm sm:text-base font-bold leading-relaxed">${escHtml(cur.pontoChave)}</p>` : ''}
+          ${cur.excecao ? `
+            <div class="p-3.5 rounded-2xl bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-800/70 text-xs font-bold text-rose-800 dark:text-rose-200">
+              ⚠️ Exceção / Atenção: ${escHtml(cur.excecao)}
+            </div>
+          ` : ''}
+          <div class="flex items-center justify-between pt-2">
+            <button type="button" onclick="if(Player.cardIndex>0){Player.cardIndex--; Player.renderQuickReview();}" class="px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-extrabold ${this.cardIndex === 0 ? 'opacity-40' : ''}" ${this.cardIndex === 0 ? 'disabled' : ''}>← Anterior</button>
+            <button type="button" onclick="if(Player.cardIndex<Player.cards.length-1){Player.cardIndex++; Player.renderQuickReview();}else{Player.mode='read'; Player.renderRead();}" class="px-4 py-2 rounded-xl bg-amber-500 text-slate-950 text-xs font-black">${this.cardIndex < items.length - 1 ? 'Próximo Ponto →' : 'Concluir Revisão'}</button>
+          </div>
+        </div>
+
+        <div class="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 p-5 space-y-2.5">
+          <h3 class="font-black text-xs uppercase tracking-wider text-slate-400">Todos os Pontos da Revisão Rápida (${items.length})</h3>
+          <div class="space-y-2">
+            ${items.map((it, idx) => `
+              <div onclick="Player.cardIndex=${idx}; Player.renderQuickReview();" class="cursor-pointer p-3 rounded-2xl border transition text-xs space-y-1 ${idx === this.cardIndex ? 'border-amber-400 bg-amber-50/50 dark:bg-amber-950/25' : 'border-slate-200/80 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-800/40 hover:border-indigo-400'}">
+                <p class="font-black text-indigo-700 dark:text-indigo-300">${idx + 1}. ${escHtml(it.titulo)}</p>
+                ${it.pontoChave ? `<p class="font-semibold leading-relaxed">${escHtml(it.pontoChave)}</p>` : ''}
+                ${it.excecao ? `<p class="text-[11px] font-bold text-rose-700 dark:text-rose-300">⚠️ ${escHtml(it.excecao)}</p>` : ''}
+              </div>
+            `).join('')}
+          </div>
+        </div>
+      </div>
+    `;
+  },
 
   saveExamDraft() {
     if (!['full_exam', 'bubble_sheet'].includes(this.mode) || !this.examMeta) return;
@@ -172,16 +369,24 @@ const Player = {
   },
 
   getTrailQuestions(trail) {
-    if (!trail) return [];
-    const direct = Array.isArray(trail.questions) ? trail.questions : [];
-    const linkedBank = (state.questionBank || []).filter((q) => q.trailId === trail.id);
-    const map = new Map();
-    [...direct, ...linkedBank].forEach((q) => {
+    if (!trail || !Array.isArray(trail.questions)) return [];
+    const seen = new Set();
+    const out = [];
+    trail.questions.slice(0, MAX_QUESTIONS_PER_TRAIL).forEach((q) => {
       if (q && q.enunciado && Array.isArray(q.opcoes) && q.opcoes.length >= 2) {
-        map.set(String(q.id), { ...q, trailId: trail.id, disciplineId: q.disciplinaId || q.disciplineId || trail.disciplineId });
+        const key = String(q.id || q.enunciado).trim();
+        if (!seen.has(key)) {
+          seen.add(key);
+          out.push({
+            ...q,
+            trailId: trail.id,
+            disciplineId: q.disciplinaId || q.disciplineId || trail.disciplineId,
+            assunto: q.assunto || getTrailAssunto(trail)
+          });
+        }
       }
     });
-    return Array.from(map.values());
+    return out;
   },
 
   openTrailQuiz(trailId) {
@@ -189,7 +394,7 @@ const Player = {
     if (!t) return;
     const qs = this.getTrailQuestions(t);
     if (!qs.length) {
-      showToast('Nenhuma questão cadastrada nesta trilha. Use "📥 Questões (JSON)" ou o lote.', 'warn');
+      showToast('Nenhuma questão cadastrada nesta trilha.', 'warn');
       return;
     }
     this.stopTimer();
@@ -480,12 +685,13 @@ const Player = {
     if (!t) return;
     const d = getDiscipline(t.disciplineId);
     const fontSize = state.settings.fontSize || 16;
-    const trailQs = this.getTrailQuestions(t);
-    const qCount = trailQs.length;
+    const qCount = this.getTrailQuestions(t).length;
+    const qrCount = this.getTrailQuickReview(t).length;
     const readMap = state.progress[t.id]?.readSections || {};
     const secs = t.sections || [];
     const readDoneCount = secs.filter((_, idx) => !!readMap[idx]).length;
     const readPct = secs.length ? Math.round((readDoneCount / secs.length) * 100) : 0;
+    const admin = isAdminUser();
 
     const colorOptions = [
       { id: 'yellow', dot: 'bg-yellow-300', label: 'Amarelo' },
@@ -495,7 +701,7 @@ const Player = {
     ];
 
     document.getElementById('player-header-info').innerHTML = `
-      <p class="text-[10px] font-black uppercase tracking-wider text-indigo-600 dark:text-indigo-400 truncate">${escHtml(d.short)} • ${escHtml(t.breadcrumb || '')}</p>
+      <p class="text-[10px] font-black uppercase tracking-wider text-indigo-600 dark:text-indigo-400 truncate">${escHtml(d.short)} • ${escHtml(getTrailAssunto(t))}</p>
       <h2 class="font-black text-sm sm:text-base truncate">Fase 1: ${escHtml(t.title)}</h2>
     `;
 
@@ -514,10 +720,11 @@ const Player = {
             <button type="button" onclick="Player.changeFontSize(1)" class="px-2.5 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-black">A+</button>
           </div>
           <div class="flex flex-wrap items-center gap-1.5">
+            <button type="button" onclick="Player.openTrailQuickReview('${t.id}')" class="px-3 py-1.5 rounded-xl bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 text-xs font-black">⚡ Revisão Rápida (${qrCount})</button>
             <button type="button" onclick="App.toggleTrailPriority('${t.id}')" class="px-2.5 py-1.5 rounded-xl text-xs font-extrabold ${t.isHighPriority ? 'bg-orange-500 text-white' : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'}">⭐ Foco</button>
-            <button type="button" onclick="App.openImportTrailQuestionsModal('${t.id}')" class="px-3 py-1.5 rounded-xl bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 text-xs font-extrabold">📥 Questões (JSON)</button>
-            ${qCount > 0 ? `<button type="button" onclick="App.confirmClearTrailQuestions('${t.id}')" class="px-2.5 py-1.5 rounded-xl bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 text-xs font-extrabold" title="Limpar questões desta trilha">🧹 Questões</button>` : ''}
-            <button type="button" onclick="App.confirmDeleteTrail('${t.id}')" class="px-2.5 py-1.5 rounded-xl bg-rose-100 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 text-xs font-extrabold" title="Excluir trilha inteira">🗑️ Trilha</button>
+            ${admin ? `<button type="button" onclick="App.openImportTrailQuestionsModal('${t.id}')" class="px-3 py-1.5 rounded-xl bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 text-xs font-extrabold">📥 JSON</button>` : ''}
+            ${admin && qCount > 0 ? `<button type="button" onclick="App.confirmClearTrailQuestions('${t.id}')" class="px-2.5 py-1.5 rounded-xl bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 text-xs font-extrabold">🧹 Limpar</button>` : ''}
+            ${admin ? `<button type="button" onclick="App.confirmDeleteTrail('${t.id}')" class="px-2.5 py-1.5 rounded-xl bg-rose-100 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 text-xs font-extrabold">🗑️ Excluir</button>` : ''}
           </div>
         </div>
 
@@ -530,7 +737,7 @@ const Player = {
 
         <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-3 space-y-1.5">
           <div class="flex justify-between text-[11px] font-extrabold">
-            <span class="text-slate-500">Leitura do tópico: ${readDoneCount} de ${secs.length} unidade(s) marcada(s)</span>
+            <span class="text-slate-500">Leitura do tópico: ${readDoneCount} de ${secs.length} unidade(s) • ${qCount}/${MAX_QUESTIONS_PER_TRAIL} questões</span>
             <span class="text-emerald-600 dark:text-emerald-400">${readPct}%</span>
           </div>
           <div class="h-1.5 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
@@ -554,7 +761,7 @@ const Player = {
                     ${this.highlightMode ? `<button type="button" onclick="Player.applySelectionHighlight(${idx})" class="px-2.5 py-1 rounded-xl bg-amber-100 dark:bg-amber-950/60 text-amber-900 dark:text-amber-200 text-[11px] font-black">🖍️ Marcar seleção</button>` : ''}
                     ${hasManualMarks ? `<button type="button" onclick="Player.clearSectionHighlights(${idx})" class="px-2.5 py-1 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 text-[11px] font-extrabold" title="Remover destaques desta unidade">Limpar marcações</button>` : ''}
                     <button type="button" onclick="Player.toggleSectionRead('${t.id}', ${idx})" class="px-2.5 py-1 rounded-xl text-[11px] font-extrabold transition ${isDone ? 'bg-emerald-600 text-white' : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-emerald-50'}">${isDone ? '✓ Lida' : 'Marcar lida'}</button>
-                    ${secs.length > 1 ? `<button type="button" onclick="App.confirmDeleteSection('${t.id}', ${idx})" class="px-2.5 py-1 rounded-xl bg-rose-50 dark:bg-rose-950/40 hover:bg-rose-100 text-rose-600 dark:text-rose-300 text-[11px] font-extrabold" title="Excluir esta unidade">🗑️ Excluir unidade</button>` : ''}
+                    ${admin && secs.length > 1 ? `<button type="button" onclick="App.confirmDeleteSection('${t.id}', ${idx})" class="px-2.5 py-1 rounded-xl bg-rose-50 dark:bg-rose-950/40 hover:bg-rose-100 text-rose-600 dark:text-rose-300 text-[11px] font-extrabold" title="Excluir esta unidade">🗑️ Excluir unidade</button>` : ''}
                   </div>
                 </div>
                 <div id="theory-sec-${idx}" onmouseup="if(Player.highlightMode) Player.applySelectionHighlight(${idx})" ontouchend="if(Player.highlightMode) setTimeout(()=>Player.applySelectionHighlight(${idx}), 40)" class="theory-text leading-relaxed text-slate-800 dark:text-slate-200" style="font-size:${fontSize}px">
@@ -573,7 +780,7 @@ const Player = {
         ` : `
           <div class="bg-white dark:bg-slate-900 rounded-2xl border border-dashed border-slate-300 dark:border-slate-700 p-4 flex flex-wrap items-center justify-between gap-3">
             <p class="text-xs font-bold text-slate-500">Nenhuma questão vinculada a esta trilha ainda.</p>
-            <button type="button" onclick="App.openImportTrailQuestionsModal('${t.id}')" class="px-4 py-2.5 rounded-xl bg-emerald-600 text-white text-xs font-black">📥 Importar Questões (JSON)</button>
+            ${admin ? `<button type="button" onclick="App.openImportTrailQuestionsModal('${t.id}')" class="px-4 py-2.5 rounded-xl bg-emerald-600 text-white text-xs font-black">📥 Importar Questões (JSON)</button>` : ''}
           </div>
         `}
       </div>
@@ -957,7 +1164,32 @@ window.addEventListener('keydown', (e) => {
   if (document.getElementById('player-overlay')?.classList.contains('hidden')) return;
   if (['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName)) return;
   const k = e.key.toUpperCase();
-  if (Player.mode === 'full_exam') {
+  if (Player.mode === 'flashcards') {
+    if (e.code === 'Space' || e.key === 'Enter') {
+      e.preventDefault();
+      Player.flipFlashcard();
+    } else if (e.key === 'ArrowRight' && Player.cardIndex < Player.cards.length - 1) {
+      e.preventDefault();
+      Player.cardIndex++;
+      Player.cardFlipped = false;
+      Player.renderFlashcards();
+    } else if (e.key === 'ArrowLeft' && Player.cardIndex > 0) {
+      e.preventDefault();
+      Player.cardIndex--;
+      Player.cardFlipped = false;
+      Player.renderFlashcards();
+    }
+  } else if (Player.mode === 'quick_review') {
+    if (e.key === 'ArrowRight' && Player.cardIndex < Player.cards.length - 1) {
+      e.preventDefault();
+      Player.cardIndex++;
+      Player.renderQuickReview();
+    } else if (e.key === 'ArrowLeft' && Player.cardIndex > 0) {
+      e.preventDefault();
+      Player.cardIndex--;
+      Player.renderQuickReview();
+    }
+  } else if (Player.mode === 'full_exam') {
     const idx = ['A', 'B', 'C', 'D', 'E'].indexOf(k);
     if (idx >= 0 && idx < (Player.questions[Player.qIndex]?.opcoes?.length || 4)) {
       e.preventDefault();
@@ -988,21 +1220,25 @@ window.addEventListener('keydown', (e) => {
 });
 
 // =========================================================================
-// 9. CONTROLADOR PRINCIPAL (TRILHAS, BANCO FILTRADO, SIMULADOS, SRS, ERROS)
+// 9. CONTROLADOR PRINCIPAL (PERFIL, TRILHAS, FLASHCARDS, SIMULADOS, CONFIG)
 // =========================================================================
 const App = {
-  tab: 'trilhas',
+  tab: 'perfil',
   selectedDiscId: null,
+  fcSelectedDiscId: null,
+  fcSelectedAssunto: 'all',
   revSubTab: 'simulados',
   mgrSubTab: 'json_trails',
+  editalFilterRole: 'all',
+  editalFilterDisc: 'all',
   bankFilterRole: 'all',
   bankFilterDisc: 'all',
   bankFilterAssunto: 'all',
   bankFilterDiff: 'all',
   bankSearchTerm: '',
-  bankOnlyPriority: false,
   importDraft: null,
   importDestDisc: '',
+  importDestAssunto: '',
   importSplitLarge: false,
   batchSummary: null,
   examImportRoleCode: 'AGENTE_ADMINISTRATIVO',
@@ -1029,10 +1265,22 @@ const App = {
     document.querySelectorAll('.js-viewport-select').forEach((el) => (el.value = mode));
   },
 
+  saveProfileName(val) {
+    state.profileName = String(val || '').trim();
+    updateAuthBadges();
+    persistState(true);
+    showToast('Nome do perfil atualizado!', 'success');
+  },
+
   setRole(roleId) {
     state.selectedRole = roleId;
     this.bankFilterRole = roleId || 'all';
+    this.editalFilterRole = roleId || 'all';
+    this.bankFilterDisc = 'all';
+    this.bankFilterAssunto = 'all';
     this.selectedDiscId = null;
+    this.fcSelectedDiscId = null;
+    this.fcSelectedAssunto = 'all';
     const visibleDiscs = getAllDisciplines(roleId);
     if (visibleDiscs.length && !visibleDiscs.some((d) => d.id === this.importDestDisc)) this.importDestDisc = visibleDiscs[0].id;
     persistState(true);
@@ -1050,8 +1298,7 @@ const App = {
   },
 
   setTab(tab) {
-    if (tab === 'gerenciador' && !isAdminUser()) { showToast('🔒 Acesso restrito ao Administrador.', 'error'); this.tab = 'trilhas'; }
-    else this.tab = tab;
+    this.tab = tab;
     this.render();
   },
 
@@ -1069,138 +1316,40 @@ const App = {
     document.querySelectorAll('.js-xp').forEach((el) => (el.textContent = state.stats.xp || 0));
     const dueCount = SRSEngine.getDueQuestions(false).length;
     document.querySelectorAll('.js-due-badge').forEach((el) => { el.textContent = dueCount; el.classList.toggle('hidden', dueCount === 0); });
+    const fcDueCount = SRSEngine.getDueFlashcards(state.userFlashcards || []).length;
+    document.querySelectorAll('.js-fc-due-badge').forEach((el) => { el.textContent = fcDueCount; el.classList.toggle('hidden', fcDueCount === 0); });
     const errCount = (state.errors || []).length;
     document.querySelectorAll('.js-err-badge').forEach((el) => { el.textContent = errCount; el.classList.toggle('hidden', errCount === 0); });
 
-    const admin = isAdminUser();
-    document.querySelectorAll('.js-admin-only').forEach((el) => el.classList.toggle('hidden', !admin));
     document.querySelectorAll('.nav-btn').forEach((b) => {
       const active = b.dataset.tab === this.tab;
-      const hiddenCls = b.classList.contains('js-admin-only') && !admin ? 'hidden ' : '';
-      b.className = `${hiddenCls}${b.classList.contains('js-admin-only') ? 'js-admin-only ' : ''}nav-btn w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-xs font-extrabold transition ${active ? 'bg-indigo-600 text-white shadow-sm' : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'}`;
+      b.className = `nav-btn w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-xs font-extrabold transition ${active ? 'bg-indigo-600 text-white shadow-sm' : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'}`;
     });
     document.querySelectorAll('.nav-btn-mob').forEach((b) => {
       const active = b.dataset.tab === this.tab;
-      const hiddenCls = b.classList.contains('js-admin-only') && !admin ? 'hidden ' : '';
-      b.className = `${hiddenCls}${b.classList.contains('js-admin-only') ? 'js-admin-only ' : ''}nav-btn-mob relative flex flex-col items-center gap-0.5 px-1.5 py-1 rounded-xl text-[10px] font-extrabold ${active ? 'text-indigo-600 dark:text-indigo-400' : 'text-slate-500'}`;
+      b.className = `nav-btn-mob relative flex flex-col items-center gap-0.5 px-1.5 py-1 rounded-xl text-[10px] font-extrabold ${active ? 'text-indigo-600 dark:text-indigo-400' : 'text-slate-500'}`;
     });
   },
 
   render() {
     if (!currentUser) return;
-    if (this.tab === 'gerenciador' && !isAdminUser()) this.tab = 'trilhas';
     this.updateTopMetrics();
     const root = document.getElementById('view-root');
-    if (this.tab === 'trilhas') root.innerHTML = this.viewTrilhas();
-    else if (this.tab === 'evolucao') root.innerHTML = this.viewEvolucao();
+    if (this.tab === 'perfil') root.innerHTML = this.viewPerfil();
+    else if (this.tab === 'trilhas') root.innerHTML = this.viewTrilhas();
+    else if (this.tab === 'flashcards') root.innerHTML = this.viewFlashcards();
     else if (this.tab === 'revisoes') root.innerHTML = this.viewRevisoes();
-    else if (this.tab === 'importar') { root.innerHTML = this.viewImportar(); this.bindDropzone(); }
-    else if (this.tab === 'gerenciador') root.innerHTML = this.viewGerenciador();
     else if (this.tab === 'erros') root.innerHTML = this.viewErros();
-    else root.innerHTML = this.viewAjustes();
+    else { root.innerHTML = this.viewAjustes(); this.bindDropzone(); }
   },
 
-  viewTrilhas() {
+  // =======================================================================
+  // ABA 1: PERFIL (NOME, CARGOS DESEJADOS, EVOLUÇÃO & EDITAL)
+  // =======================================================================
+  viewPerfil() {
+    const admin = isAdminUser();
     const currentRole = state.selectedRole || 'all';
-    const discs = getAllDisciplines(currentRole);
-    if (this.selectedDiscId) return this.viewDisciplineTrails(this.selectedDiscId);
-    const visibleDiscIds = new Set(discs.map((d) => d.id));
-    const visibleTrails = state.trails.filter((t) => visibleDiscIds.has(t.disciplineId));
-    const mastered = visibleTrails.filter((t) => state.progress[t.id]?.mastered).length;
-    const pct = visibleTrails.length ? Math.round((mastered / visibleTrails.length) * 100) : 0;
-    const draft = state.activeExamDraft;
-    const cd = getExamCountdown();
-    const intensive = isIntensiveMode();
-
-    return `
-      <div class="space-y-4 animate-fade-in">
-        ${draft && Array.isArray(draft.questions) && draft.questions.length > 0 ? `
-          <div class="bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-800 rounded-2xl p-3.5 flex flex-wrap items-center justify-between gap-2 text-xs">
-            <div>
-              <p class="font-black text-amber-900 dark:text-amber-200">📝 Continuar prova em andamento: ${escHtml(draft.title)}</p>
-              <p class="text-[11px] text-amber-800/80 dark:text-amber-300/80">${Object.keys(draft.userAnswers || {}).length} de ${draft.questions.length} questões respondidas</p>
-            </div>
-            <div class="flex gap-1.5">
-              <button type="button" onclick="Player.resumeExamDraft()" class="px-3.5 py-1.5 rounded-xl bg-amber-500 text-slate-950 font-black">▶ Continuar prova</button>
-              <button type="button" onclick="Player.clearExamDraft(); App.render();" class="px-2.5 py-1.5 rounded-xl bg-white dark:bg-slate-900 font-bold text-slate-500">Descartar</button>
-            </div>
-          </div>
-        ` : ''}
-
-        ${isAdminUser() && state.hasUnpublishedChanges ? `
-          <div class="bg-orange-50 dark:bg-orange-950/40 border border-orange-300 dark:border-orange-800 rounded-2xl p-3.5 flex flex-wrap items-center justify-between gap-2 text-xs">
-            <p class="font-extrabold text-orange-800 dark:text-orange-200">⚠️ Você fez alterações locais no catálogo. Publique para atualizar os demais usuários.</p>
-            <button type="button" onclick="CloudSync.publishGlobalCatalog()" class="px-3.5 py-1.5 rounded-xl bg-orange-600 text-white font-black">📢 Publicar Agora</button>
-          </div>
-        ` : ''}
-
-        <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-2 flex flex-wrap items-center justify-between gap-2 shadow-sm">
-          <div class="flex flex-wrap items-center gap-1.5">
-            <span class="text-[11px] font-black text-slate-400 px-2">Cargo:</span>
-            ${ROLES.map((r) => `<button type="button" onclick="App.setRole('${r.id}')" class="px-3 py-1.5 rounded-xl text-xs font-extrabold transition ${currentRole === r.id ? 'bg-indigo-600 text-white shadow-sm' : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'}">${escHtml(r.label)}</button>`).join('')}
-          </div>
-          <div class="flex flex-wrap items-center gap-1.5">
-            <button type="button" onclick="App.toggleIntensiveMode()" class="px-3 py-1.5 rounded-xl text-xs font-black ${intensive ? 'bg-amber-400 text-slate-950' : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200'}">${intensive ? '🔥 Intensivão: ATIVO' : '🔥 Intensivão'}</button>
-            <button type="button" onclick="Player.openQuickKeyModal()" class="px-3 py-1.5 rounded-xl bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 text-xs font-black">🔘 Cartão Bolhas</button>
-            <button type="button" onclick="App.tab='revisoes'; App.revSubTab='simulados'; App.render();" class="px-3 py-1.5 rounded-xl bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 text-xs font-black">🏆 Simulados</button>
-          </div>
-        </div>
-
-        <div class="bg-gradient-to-br from-indigo-600 to-blue-700 text-white rounded-3xl p-5 shadow-md flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div>
-            <p class="text-[11px] font-bold uppercase tracking-wider text-indigo-200">TrilhaPG • ${cd.daysRemaining} dia(s) até 21/02/2027 • Meta: ${getDailyTargetQuestions()}q/dia</p>
-            <h2 class="font-black text-xl sm:text-2xl mt-0.5">Suas Trilhas Teóricas</h2>
-            <p class="text-xs text-indigo-100 mt-1">${mastered} de ${visibleTrails.length} trilhas dominadas (${pct}%) • ${questionBankCache.length} questão(ões) no banco</p>
-          </div>
-          <div class="flex gap-2">
-            <button type="button" onclick="App.openNewDisciplineModal()" class="px-3.5 py-2.5 rounded-2xl bg-white/15 hover:bg-white/25 text-xs font-extrabold backdrop-blur">+ Nova Matéria</button>
-            <button type="button" onclick="App.setTab('importar')" class="px-4 py-2.5 rounded-2xl bg-white text-indigo-700 text-xs font-black shadow">📥 Importar Conteúdo</button>
-          </div>
-        </div>
-
-        ${discs.length === 0 ? `
-          <div class="bg-white dark:bg-slate-900 rounded-3xl border border-dashed border-slate-300 dark:border-slate-700 p-8 text-center space-y-3">
-            <p class="text-sm font-bold text-slate-500">Nenhuma matéria cadastrada ainda. Crie uma matéria para importar suas apostilas (.docx) e questões (JSON).</p>
-            <button type="button" onclick="App.openNewDisciplineModal()" class="px-4 py-2.5 rounded-xl bg-indigo-600 text-white text-xs font-black">+ Criar Primeira Matéria</button>
-          </div>
-        ` : `
-          <div class="responsive-grid-3 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
-            ${discs.map((d) => {
-              const list = state.trails.filter((t) => t.disciplineId === d.id).sort((a, b) => (a.order || 0) - (b.order || 0));
-              const done = list.filter((t) => state.progress[t.id]?.mastered).length;
-              const p = list.length ? Math.round((done / list.length) * 100) : 0;
-              const ds = state.discStats?.[d.id];
-              const accPct = ds && ds.answered > 0 ? Math.round((ds.correct / ds.answered) * 100) : null;
-              return `
-                <div onclick="App.openDiscipline('${d.id}')" class="cursor-pointer bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 hover:border-indigo-400 p-4 transition shadow-sm flex flex-col justify-between gap-3">
-                  <div class="flex items-start justify-between gap-2">
-                    <div class="flex items-center gap-2.5 min-w-0">
-                      <span class="w-9 h-9 rounded-xl bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-lg shrink-0">${d.icon || '📘'}</span>
-                      <div class="min-w-0">
-                        <h3 class="font-black text-sm truncate">${escHtml(d.short)}</h3>
-                        <p class="text-[11px] text-slate-400 line-clamp-1">${escHtml(d.name)}</p>
-                      </div>
-                    </div>
-                    <button type="button" onclick="event.stopPropagation(); App.confirmDeleteDiscipline('${d.id}')" class="text-rose-500 text-xs font-bold px-1.5" title="Excluir matéria">🗑️</button>
-                  </div>
-                  <div>
-                    <div class="flex justify-between text-[11px] font-extrabold mb-1">
-                      <span class="text-slate-500">${list.length} trilha(s) ${accPct !== null ? `• 🎯 ${accPct}%` : ''}</span>
-                      <span class="text-indigo-600 dark:text-indigo-400">${done}/${list.length} (${p}%)</span>
-                    </div>
-                    <div class="h-1.5 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden"><div class="h-full bg-indigo-600" style="width:${p}%"></div></div>
-                  </div>
-                </div>
-              `;
-            }).join('')}
-          </div>
-        `}
-      </div>
-    `;
-  },
-
-  viewEvolucao() {
-    const currentRole = state.selectedRole || 'all';
+    const displayName = state.profileName || currentUser?.displayName || (currentUser?.email || '').split('@')[0] || 'Candidato';
     const discs = getAllDisciplines(currentRole);
     const discIds = new Set(discs.map((d) => d.id));
     const roleTrails = state.trails.filter((t) => discIds.has(t.disciplineId));
@@ -1221,14 +1370,25 @@ const App = {
     const cd = getExamCountdown();
     const intensive = isIntensiveMode();
 
+    const editalDiscs = getAllDisciplines(this.editalFilterRole);
+    const editalEntries = (state.edital || []).filter((item) => {
+      if (this.editalFilterRole && this.editalFilterRole !== 'all') {
+        const cargos = Array.isArray(item.cargo) ? item.cargo : ['ag_adm', 'ace'];
+        if (!cargos.includes(this.editalFilterRole)) return false;
+      }
+      if (this.editalFilterDisc && this.editalFilterDisc !== 'all' && item.disciplineId !== this.editalFilterDisc) {
+        return false;
+      }
+      return true;
+    });
+
     const chartSeries = exams.slice(0, 8).reverse().map((e, idx) => ({
       label: `#${idx + 1}`,
-      date: e.date || '',
       score: Math.max(0, Math.min(100, Number(e.score100 !== undefined ? e.score100 : e.pct || 0)))
     }));
 
     const svgChartHtml = chartSeries.length >= 2 ? (() => {
-      const w = 520, h = 150, padX = 32, padY = 20;
+      const w = 520, h = 140, padX = 32, padY = 20;
       const innerW = w - padX * 2, innerH = h - padY * 2;
       const pts = chartSeries.map((pt, i) => {
         const x = padX + (i / (chartSeries.length - 1)) * innerW;
@@ -1237,7 +1397,7 @@ const App = {
       });
       const poly = pts.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ');
       return `
-        <svg viewBox="0 0 ${w} ${h}" class="w-full h-40 overflow-visible">
+        <svg viewBox="0 0 ${w} ${h}" class="w-full h-36 overflow-visible">
           <line x1="${padX}" y1="${padY + innerH * 0.5}" x2="${w - padX}" y2="${padY + innerH * 0.5}" stroke="currentColor" stroke-dasharray="4 4" class="text-slate-300 dark:text-slate-700" />
           <polyline fill="none" stroke="#4f46e5" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" points="${poly}" />
           ${pts.map((p) => `
@@ -1247,85 +1407,352 @@ const App = {
           `).join('')}
         </svg>
       `;
-    })() : `<p class="text-xs text-slate-400 py-6 text-center">Conclua ao menos 2 simulados/cartões para visualizar a curva de evolução.</p>`;
-
-    const discMetrics = discs.map((d) => {
-      const st = state.discStats?.[d.id] || { answered: 0, correct: 0 };
-      const dTrails = state.trails.filter((t) => t.disciplineId === d.id);
-      const dDone = dTrails.filter((t) => state.progress?.[t.id]?.mastered).length;
-      const acc = st.answered > 0 ? Math.round((st.correct / st.answered) * 100) : 0;
-      const isWeak = st.answered > 0 && acc < 65;
-      return { d, st, dTrails, dDone, acc, isWeak };
-    }).sort((a, b) => (b.isWeak ? 1 : 0) - (a.isWeak ? 1 : 0) || a.acc - b.acc);
+    })() : `<p class="text-xs text-slate-400 py-4 text-center">Conclua ao menos 2 simulados/cartões para visualizar a curva de evolução.</p>`;
 
     return `
-      <div class="space-y-4 animate-fade-in">
-        <div class="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 p-5 flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h2 class="font-black text-xl">📈 Dashboard de Evolução</h2>
-            <p class="text-xs text-slate-500">Métricas reais do seu desempenho até 21/02/2027.</p>
+      <div class="space-y-5 animate-fade-in">
+        <!-- DADOS DO PERFIL & CARGOS DESEJADOS -->
+        <div class="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 p-5 sm:p-6 shadow-sm space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <div class="flex items-center gap-3">
+              <div class="w-12 h-12 rounded-2xl bg-indigo-600 text-white flex items-center justify-center font-black text-xl shadow">👤</div>
+              <div>
+                <div class="flex items-center gap-2">
+                  <h2 class="font-black text-lg sm:text-xl">${escHtml(displayName)}</h2>
+                  <span class="px-2 py-0.5 rounded-full text-[10px] font-black ${admin ? 'bg-amber-100 text-amber-800' : 'bg-indigo-100 text-indigo-700'}">${admin ? '👑 Admin' : '🎓 Estudante'}</span>
+                </div>
+                <p class="text-xs text-slate-400">${escHtml(currentUser?.email || '')} • Prova: 21/02/2027 (${cd.daysRemaining}d)</p>
+              </div>
+            </div>
+            <button type="button" onclick="App.toggleIntensiveMode()" class="px-3.5 py-2 rounded-xl text-xs font-black ${intensive ? 'bg-amber-400 text-slate-950' : 'bg-slate-100 dark:bg-slate-800'}">
+              ${intensive ? '🔥 Intensivão: ATIVO' : '📘 Intensivão: OFF'}
+            </button>
           </div>
-          <button type="button" onclick="App.toggleIntensiveMode()" class="px-4 py-2 rounded-xl text-xs font-black ${intensive ? 'bg-amber-400 text-slate-950' : 'bg-slate-100 dark:bg-slate-800'}">
-            ${intensive ? '🔥 Intensivão: ATIVO' : '📘 Intensivão: INATIVO'}
-          </button>
+
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-3 pt-2 border-t border-slate-100 dark:border-slate-800">
+            <div>
+              <label class="text-[10px] font-black uppercase text-slate-400 block mb-1">Nome no Perfil</label>
+              <div class="flex gap-2">
+                <input id="profile-name-input" value="${escHtml(displayName)}" placeholder="Seu nome" class="flex-1 px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-bold" />
+                <button type="button" onclick="App.saveProfileName(document.getElementById('profile-name-input').value)" class="px-3.5 py-2 rounded-xl bg-indigo-600 text-white text-xs font-black">Salvar</button>
+              </div>
+            </div>
+            <div>
+              <label class="text-[10px] font-black uppercase text-slate-400 block mb-1">Cargos Desejados (AG, ACE ou Ambos)</label>
+              <div class="flex flex-wrap gap-1.5">
+                ${ROLES.map((r) => `
+                  <button type="button" onclick="App.setRole('${r.id}')" class="px-3 py-2 rounded-xl text-xs font-extrabold transition ${currentRole === r.id ? 'bg-indigo-600 text-white shadow-sm' : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'}">${escHtml(r.label)}</button>
+                `).join('')}
+              </div>
+            </div>
+          </div>
         </div>
 
-        <div class="grid grid-cols-2 lg:grid-cols-5 gap-3">
-          <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4">
-            <p class="text-[10px] font-black uppercase text-slate-400">Contagem 21/02/2027</p>
-            <p class="text-xl font-black text-indigo-600 dark:text-indigo-400 mt-1">${cd.daysRemaining}d</p>
-            <p class="text-[11px] text-slate-500">${cd.weeksRemaining} semana(s)</p>
-          </div>
-          <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4">
-            <p class="text-[10px] font-black uppercase text-slate-400">Modo Intensivão</p>
-            <p class="text-xl font-black ${intensive ? 'text-amber-500' : 'text-slate-600 dark:text-slate-300'} mt-1">${intensive ? 'ATIVO' : 'OFF'}</p>
-            <p class="text-[11px] text-slate-500">Meta: ${getDailyTargetQuestions()}q/dia</p>
-          </div>
+        <!-- EVOLUÇÃO -->
+        <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
           <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4">
             <p class="text-[10px] font-black uppercase text-slate-400">Trilhas Concluídas</p>
             <p class="text-xl font-black text-emerald-600 dark:text-emerald-400 mt-1">${trailPct}%</p>
             <p class="text-[11px] text-slate-500">${doneTrails}/${roleTrails.length} trilhas</p>
           </div>
           <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4">
-            <p class="text-[10px] font-black uppercase text-slate-400">Média Acertos</p>
+            <p class="text-[10px] font-black uppercase text-slate-400">Média de Acertos</p>
             <p class="text-xl font-black text-sky-600 dark:text-sky-400 mt-1">${avgAcc}%</p>
             <p class="text-[11px] text-slate-500">${totalCorrect}/${totalQ} questões</p>
           </div>
-          <div class="col-span-2 lg:col-span-1 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4">
+          <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4">
             <p class="text-[10px] font-black uppercase text-slate-400">Média Simulados</p>
             <p class="text-xl font-black text-violet-600 dark:text-violet-400 mt-1">${avgExamScore}</p>
-            <p class="text-[11px] text-slate-500">Escala 0–100 pts (${exams.length})</p>
+            <p class="text-[11px] text-slate-500">Escala 0–100 (${exams.length})</p>
+          </div>
+          <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4">
+            <p class="text-[10px] font-black uppercase text-slate-400">Flashcards no Baralho</p>
+            <p class="text-xl font-black text-amber-600 dark:text-amber-400 mt-1">${(state.userFlashcards || []).length}</p>
+            <p class="text-[11px] text-slate-500">${SRSEngine.getDueFlashcards(state.userFlashcards || []).length} para revisar hoje</p>
           </div>
         </div>
 
         <div class="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 p-5 space-y-2">
-          <h3 class="font-black text-sm">📉 Evolução nas Provas &amp; Simulados (0–100)</h3>
-          <p class="text-[11px] text-slate-500">Linha tracejada indica nota de referência (50 pts).</p>
+          <h3 class="font-black text-sm">📈 Evolução nas Provas &amp; Simulados (0–100)</h3>
           ${svgChartHtml}
         </div>
 
-        <div class="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 p-5 space-y-3">
-          <h3 class="font-black text-sm">🎯 Desempenho por Matéria</h3>
-          ${discMetrics.length === 0 ? '<p class="text-xs text-slate-400">Nenhuma matéria cadastrada ainda.</p>' : `
-            <div class="space-y-2.5">
-              ${discMetrics.map(({ d, st, dTrails, dDone, acc, isWeak }) => `
-                <div class="p-3.5 rounded-2xl border ${isWeak ? 'border-rose-300 dark:border-rose-800 bg-rose-50/40 dark:bg-rose-950/20' : 'border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-800/40'} text-xs space-y-1.5">
-                  <div class="flex flex-wrap items-center justify-between gap-2">
-                    <div class="flex items-center gap-2">
-                      <span>${d.icon || '📘'}</span>
-                      <span class="font-black">${escHtml(d.short)}</span>
-                      ${isWeak ? '<span class="px-2 py-0.5 rounded bg-rose-600 text-white text-[10px] font-black">⚠️ Ponto Fraco</span>' : ''}
+        <!-- EDITAL VERTICALIZADO -->
+        <div class="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 p-5 space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 class="font-black text-base">📋 Edital — Cargo, Disciplina, Assunto e Trilhas</h3>
+              <p class="text-xs text-slate-500">Relaciona cada item do edital ao cargo, à disciplina e à trilha correspondente.</p>
+            </div>
+            ${admin ? `<button type="button" onclick="App.openNewEditalModal()" class="px-3.5 py-2 rounded-xl bg-indigo-600 text-white text-xs font-black">+ Novo Item no Edital</button>` : ''}
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label class="text-[10px] font-black uppercase text-slate-400 block mb-1">Filtrar por Cargo</label>
+              <select name="edital-filter-role" onchange="App.editalFilterRole=this.value; App.editalFilterDisc='all'; App.render();" class="w-full px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-bold">
+                ${ROLES.map((r) => `<option value="${r.id}" ${this.editalFilterRole === r.id ? 'selected' : ''}>${escHtml(r.label)}</option>`).join('')}
+              </select>
+            </div>
+            <div>
+              <label class="text-[10px] font-black uppercase text-slate-400 block mb-1">Filtrar por Disciplina</label>
+              <select name="edital-filter-disc" onchange="App.editalFilterDisc=this.value; App.render();" class="w-full px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-bold">
+                <option value="all">Todas as Disciplinas</option>
+                ${editalDiscs.map((d) => `<option value="${d.id}" ${this.editalFilterDisc === d.id ? 'selected' : ''}>${escHtml(d.short)}</option>`).join('')}
+              </select>
+            </div>
+          </div>
+
+          ${editalEntries.length === 0 ? `
+            <p class="text-xs text-slate-400 text-center py-4">Nenhum assunto cadastrado no edital para este filtro.</p>
+          ` : `
+            <div class="space-y-2 max-h-96 overflow-y-auto">
+              ${editalEntries.map((ed) => {
+                const d = ed.disciplineId ? getDiscipline(ed.disciplineId) : null;
+                const trail = ed.trailId ? state.trails.find((t) => t.id === ed.trailId) : null;
+                const cargos = Array.isArray(ed.cargo) ? ed.cargo : ['ag_adm', 'ace'];
+                const cargoLabels = cargos.map((c) => c === 'ag_adm' ? 'AG' : 'ACE').join(' / ');
+                return `
+                  <div class="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-700/70 flex flex-wrap items-center justify-between gap-2 text-xs">
+                    <div class="space-y-0.5 min-w-0">
+                      <div class="flex flex-wrap items-center gap-1.5">
+                        <span class="px-2 py-0.5 rounded bg-indigo-100 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 text-[10px] font-black">${escHtml(cargoLabels)}</span>
+                        <span class="px-2 py-0.5 rounded bg-white dark:bg-slate-900 text-[10px] font-black">${escHtml(d ? d.short : 'Sem Disciplina')}</span>
+                      </div>
+                      <p class="font-black text-sm">${escHtml(ed.assunto || 'Assunto')}</p>
+                      <p class="text-[11px] text-slate-400">${trail ? `Trilha: ${escHtml(trail.title)}` : 'Sem trilha vinculada'}</p>
                     </div>
-                    <span class="font-black">${st.answered > 0 ? `${st.correct}/${st.answered} (${acc}%)` : 'Sem questões'} • ${dDone}/${dTrails.length} trilhas</span>
+                    <div class="flex flex-wrap items-center gap-1.5 shrink-0">
+                      ${trail ? `<button type="button" onclick="Player.openTrailRead('${trail.id}')" class="px-3 py-1.5 rounded-xl bg-indigo-600 text-white font-black">📖 Estudar</button>` : ''}
+                      ${admin ? `<button type="button" onclick="App.openEditEditalModal('${ed.id}')" class="px-2.5 py-1.5 rounded-xl bg-white dark:bg-slate-900 font-extrabold">✏️</button>` : ''}
+                      ${admin && !ed.trailId ? `<button type="button" onclick="App.deleteEditalEntry('${ed.id}')" class="px-2.5 py-1.5 rounded-xl bg-rose-100 text-rose-600 font-extrabold">🗑️</button>` : ''}
+                    </div>
                   </div>
-                  <div class="h-2 bg-slate-200 dark:bg-slate-700 rounded-full overflow-hidden">
-                    <div class="h-full ${isWeak ? 'bg-rose-500' : 'bg-emerald-500'}" style="width:${st.answered > 0 ? acc : 0}%"></div>
-                  </div>
-                </div>
-              `).join('')}
+                `;
+              }).join('')}
             </div>
           `}
         </div>
+      </div>
+    `;
+  },
+
+  openNewEditalModal() {
+    if (!isAdminUser()) return;
+    const discs = getAllDisciplines('all');
+    Modal.open(`
+      <div class="space-y-3">
+        <h3 class="font-black text-base">➕ Novo Assunto no Edital</h3>
+        <div>
+          <label class="text-[10px] font-black uppercase text-slate-400 block mb-1">Cargos</label>
+          <div class="flex gap-3 text-xs font-bold">
+            <label class="flex items-center gap-1.5"><input id="ne-role-adm" type="checkbox" checked class="accent-indigo-600" /> Ag. Administrativo (AG)</label>
+            <label class="flex items-center gap-1.5"><input id="ne-role-ace" type="checkbox" checked class="accent-indigo-600" /> ACE</label>
+          </div>
+        </div>
+        <div>
+          <label class="text-[10px] font-black uppercase text-slate-400 block mb-1">Disciplina</label>
+          <select id="ne-disc" class="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 text-xs font-bold">
+            <option value="">Sem disciplina</option>
+            ${discs.map((d) => `<option value="${d.id}">${escHtml(d.short)}</option>`).join('')}
+          </select>
+        </div>
+        <div>
+          <label class="text-[10px] font-black uppercase text-slate-400 block mb-1">Assunto</label>
+          <input id="ne-assunto" placeholder="Ex: Lei nº 8.080/1990" class="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 text-xs font-bold" />
+        </div>
+        <button type="button" onclick="App.saveNewEditalEntry()" class="w-full py-2.5 rounded-xl bg-indigo-600 text-white text-xs font-black">Salvar no Edital</button>
+      </div>
+    `);
+  },
+
+  saveNewEditalEntry() {
+    if (!isAdminUser()) return;
+    const assunto = (document.getElementById('ne-assunto')?.value || '').trim();
+    if (!assunto) { showToast('Informe o assunto.', 'warn'); return; }
+    const roles = [];
+    if (document.getElementById('ne-role-adm')?.checked) roles.push('ag_adm');
+    if (document.getElementById('ne-role-ace')?.checked) roles.push('ace');
+    const discId = document.getElementById('ne-disc')?.value || '';
+    if (!Array.isArray(state.edital)) state.edital = [];
+    state.edital.push({
+      id: uid('ed'),
+      cargo: roles.length ? roles : ['ag_adm', 'ace'],
+      disciplineId: discId,
+      assunto,
+      trailId: ''
+    });
+    persistState(true, true);
+    Modal.close();
+    showToast('Assunto adicionado ao edital!', 'success');
+    this.render();
+  },
+
+  openEditEditalModal(edId) {
+    if (!isAdminUser()) return;
+    const ed = (state.edital || []).find((x) => x.id === edId);
+    if (!ed) return;
+    const discs = getAllDisciplines('all');
+    const cargos = Array.isArray(ed.cargo) ? ed.cargo : ['ag_adm', 'ace'];
+    Modal.open(`
+      <div class="space-y-3">
+        <h3 class="font-black text-base">✏️ Editar Item do Edital</h3>
+        <div>
+          <label class="text-[10px] font-black uppercase text-slate-400 block mb-1">Cargos</label>
+          <div class="flex gap-3 text-xs font-bold">
+            <label class="flex items-center gap-1.5"><input id="ee-role-adm" type="checkbox" ${cargos.includes('ag_adm') ? 'checked' : ''} class="accent-indigo-600" /> Ag. Administrativo (AG)</label>
+            <label class="flex items-center gap-1.5"><input id="ee-role-ace" type="checkbox" ${cargos.includes('ace') ? 'checked' : ''} class="accent-indigo-600" /> ACE</label>
+          </div>
+        </div>
+        <div>
+          <label class="text-[10px] font-black uppercase text-slate-400 block mb-1">Disciplina</label>
+          <select id="ee-disc" class="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 text-xs font-bold">
+            <option value="">Sem disciplina</option>
+            ${discs.map((d) => `<option value="${d.id}" ${ed.disciplineId === d.id ? 'selected' : ''}>${escHtml(d.short)}</option>`).join('')}
+          </select>
+        </div>
+        <div>
+          <label class="text-[10px] font-black uppercase text-slate-400 block mb-1">Assunto</label>
+          <input id="ee-assunto" value="${escHtml(ed.assunto || '')}" class="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 text-xs font-bold" />
+        </div>
+        <button type="button" onclick="App.saveEditEditalEntry('${ed.id}')" class="w-full py-2.5 rounded-xl bg-indigo-600 text-white text-xs font-black">Salvar Alterações</button>
+      </div>
+    `);
+  },
+
+  saveEditEditalEntry(edId) {
+    if (!isAdminUser()) return;
+    const ed = (state.edital || []).find((x) => x.id === edId);
+    if (!ed) return;
+    const assunto = (document.getElementById('ee-assunto')?.value || '').trim();
+    if (!assunto) { showToast('Informe o assunto.', 'warn'); return; }
+    const roles = [];
+    if (document.getElementById('ee-role-adm')?.checked) roles.push('ag_adm');
+    if (document.getElementById('ee-role-ace')?.checked) roles.push('ace');
+    const discId = document.getElementById('ee-disc')?.value || '';
+
+    ed.cargo = roles.length ? roles : ['ag_adm', 'ace'];
+    ed.disciplineId = discId;
+    ed.assunto = assunto;
+
+    if (ed.trailId) {
+      const tr = state.trails.find((t) => t.id === ed.trailId);
+      if (tr) {
+        tr.disciplineId = discId;
+        tr.assunto = assunto;
+      }
+    }
+
+    persistState(true, true);
+    Modal.close();
+    showToast('Edital atualizado!', 'success');
+    this.render();
+  },
+
+  deleteEditalEntry(edId) {
+    if (!isAdminUser()) return;
+    state.edital = (state.edital || []).filter((x) => x.id !== edId);
+    persistState(true, true);
+    showToast('Item removido do edital.', 'info');
+    this.render();
+  },
+
+  // =======================================================================
+  // ABA 2: TRILHAS
+  // =======================================================================
+  viewTrilhas() {
+    const currentRole = state.selectedRole || 'all';
+    const discs = getAllDisciplines(currentRole);
+    if (this.selectedDiscId) return this.viewDisciplineTrails(this.selectedDiscId);
+    const visibleDiscIds = new Set(discs.map((d) => d.id));
+    const visibleTrails = state.trails.filter((t) => visibleDiscIds.has(t.disciplineId));
+    const mastered = visibleTrails.filter((t) => state.progress[t.id]?.mastered).length;
+    const pct = visibleTrails.length ? Math.round((mastered / visibleTrails.length) * 100) : 0;
+    const draft = state.activeExamDraft;
+    const cd = getExamCountdown();
+    const admin = isAdminUser();
+
+    return `
+      <div class="space-y-4 animate-fade-in">
+        ${draft && Array.isArray(draft.questions) && draft.questions.length > 0 ? `
+          <div class="bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-800 rounded-2xl p-3.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+            <div>
+              <p class="font-black text-amber-900 dark:text-amber-200">📝 Continuar prova em andamento: ${escHtml(draft.title)}</p>
+              <p class="text-[11px] text-amber-800/80 dark:text-amber-300/80">${Object.keys(draft.userAnswers || {}).length} de ${draft.questions.length} questões respondidas</p>
+            </div>
+            <div class="flex gap-1.5">
+              <button type="button" onclick="Player.resumeExamDraft()" class="px-3.5 py-1.5 rounded-xl bg-amber-500 text-slate-950 font-black">▶ Continuar prova</button>
+              <button type="button" onclick="Player.clearExamDraft(); App.render();" class="px-2.5 py-1.5 rounded-xl bg-white dark:bg-slate-900 font-bold text-slate-500">Descartar</button>
+            </div>
+          </div>
+        ` : ''}
+
+        ${admin && state.hasUnpublishedChanges ? `
+          <div class="bg-orange-50 dark:bg-orange-950/40 border border-orange-300 dark:border-orange-800 rounded-2xl p-3.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+            <p class="font-extrabold text-orange-800 dark:text-orange-200">⚠️ Você fez alterações locais no catálogo. Publique para atualizar os demais usuários.</p>
+            <button type="button" onclick="CloudSync.publishGlobalCatalog()" class="px-3.5 py-1.5 rounded-xl bg-orange-600 text-white font-black">📢 Publicar Agora</button>
+          </div>
+        ` : ''}
+
+        <div class="bg-gradient-to-br from-indigo-600 to-blue-700 text-white rounded-3xl p-5 shadow-md flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div>
+            <p class="text-[11px] font-bold uppercase tracking-wider text-indigo-200">TrilhaPG • ${cd.daysRemaining} dia(s) até 21/02/2027 • Meta: ${getDailyTargetQuestions()}q/dia</p>
+            <h2 class="font-black text-xl sm:text-2xl mt-0.5">Suas Trilhas Teóricas</h2>
+            <p class="text-xs text-indigo-100 mt-1">${mastered} de ${visibleTrails.length} trilhas dominadas (${pct}%)</p>
+          </div>
+          <div class="flex flex-wrap gap-2">
+            ${admin ? `<button type="button" onclick="App.openNewDisciplineModal()" class="px-3.5 py-2.5 rounded-2xl bg-white/15 hover:bg-white/25 text-xs font-extrabold backdrop-blur">+ Nova Matéria</button>` : ''}
+            ${admin ? `<button type="button" onclick="App.setTab('ajustes')" class="px-4 py-2.5 rounded-2xl bg-white text-indigo-700 text-xs font-black shadow">📥 Importar Conteúdo</button>` : ''}
+          </div>
+        </div>
+
+        ${discs.length === 0 ? `
+          <div class="bg-white dark:bg-slate-900 rounded-3xl border border-dashed border-slate-300 dark:border-slate-700 p-8 text-center space-y-3">
+            <p class="text-sm font-bold text-slate-500">${admin ? 'Nenhuma matéria cadastrada ainda. Crie uma matéria para começar.' : 'Nenhuma matéria disponível para o cargo selecionado no seu Perfil.'}</p>
+            ${admin ? `<button type="button" onclick="App.openNewDisciplineModal()" class="px-4 py-2.5 rounded-xl bg-indigo-600 text-white text-xs font-black">+ Criar Primeira Matéria</button>` : ''}
+          </div>
+        ` : `
+          <div class="responsive-grid-3 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
+            ${discs.map((d) => {
+              const list = state.trails.filter((t) => t.disciplineId === d.id).sort((a, b) => (a.order || 0) - (b.order || 0));
+              const done = list.filter((t) => state.progress[t.id]?.mastered).length;
+              const p = list.length ? Math.round((done / list.length) * 100) : 0;
+              const ds = state.discStats?.[d.id];
+              const accPct = ds && ds.answered > 0 ? Math.round((ds.correct / ds.answered) * 100) : null;
+              const dRoles = getDisciplineRoles(d);
+              const roleTag = dRoles.length === 1 ? (dRoles[0] === 'ag_adm' ? 'AG' : 'ACE') : 'Ambos';
+              return `
+                <div onclick="App.openDiscipline('${d.id}')" class="cursor-pointer bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 hover:border-indigo-400 p-4 transition shadow-sm flex flex-col justify-between gap-3">
+                  <div class="flex items-start justify-between gap-2">
+                    <div class="flex items-center gap-2.5 min-w-0">
+                      <span class="w-9 h-9 rounded-xl bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-lg shrink-0">${d.icon || '📘'}</span>
+                      <div class="min-w-0">
+                        <div class="flex items-center gap-1.5">
+                          <h3 class="font-black text-sm truncate">${escHtml(d.short)}</h3>
+                          <span class="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-[9px] font-black text-slate-500">${roleTag}</span>
+                        </div>
+                        <p class="text-[11px] text-slate-400 line-clamp-1">${escHtml(d.name)}</p>
+                      </div>
+                    </div>
+                    ${admin ? `
+                      <div class="flex items-center gap-1 shrink-0" onclick="event.stopPropagation();">
+                        <button type="button" onclick="App.openEditDisciplineModal('${d.id}')" class="px-1.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-indigo-50 text-xs font-bold" title="Editar disciplina e cargo">✏️</button>
+                        <button type="button" onclick="App.confirmDeleteDiscipline('${d.id}')" class="px-1.5 py-1 rounded-lg bg-rose-50 dark:bg-rose-950/40 text-rose-500 text-xs font-bold" title="Excluir matéria">🗑️</button>
+                      </div>
+                    ` : ''}
+                  </div>
+                  <div>
+                    <div class="flex justify-between text-[11px] font-extrabold mb-1">
+                      <span class="text-slate-500">${list.length} trilha(s) ${accPct !== null ? `• 🎯 ${accPct}%` : ''}</span>
+                      <span class="text-indigo-600 dark:text-indigo-400">${done}/${list.length} (${p}%)</span>
+                    </div>
+                    <div class="h-1.5 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden"><div class="h-full bg-indigo-600" style="width:${p}%"></div></div>
+                  </div>
+                </div>
+              `;
+            }).join('')}
+          </div>
+        `}
       </div>
     `;
   },
@@ -1336,17 +1763,19 @@ const App = {
     const d = getDiscipline(discId);
     const list = state.trails.filter((t) => t.disciplineId === discId).sort((a, b) => (a.order || 0) - (b.order || 0));
     const totalDiscQuestions = list.reduce((sum, t) => sum + Player.getTrailQuestions(t).length, 0);
+    const admin = isAdminUser();
 
     return `
       <div class="space-y-4 animate-fade-in">
-        <div class="flex flex-wrap items-center justify-between gap-3">
+        <div class="flex flex-wrap items-center justify-between gap-3 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-3">
           <button type="button" onclick="App.selectedDiscId=null; App.render();" class="px-3 py-1.5 rounded-xl bg-slate-200 dark:bg-slate-800 text-xs font-extrabold">← Todas as Matérias</button>
           <div class="flex flex-wrap items-center gap-2">
-            ${list.length > 0 ? `<button type="button" onclick="App.exportDisciplineTrailsJson('${discId}')" class="px-3.5 py-2 rounded-xl bg-emerald-100 dark:bg-emerald-950/60 hover:bg-emerald-200 text-emerald-700 dark:text-emerald-300 text-xs font-extrabold">⬇️ Baixar JSON (${list.length})</button>` : ''}
-            ${totalDiscQuestions > 0 ? `<button type="button" onclick="App.confirmClearDiscTrailQuestions('${discId}')" class="px-3.5 py-2 rounded-xl bg-amber-100 dark:bg-amber-950/60 hover:bg-amber-200 text-amber-800 dark:text-amber-300 text-xs font-extrabold">🧹 Limpar Questões (${totalDiscQuestions})</button>` : ''}
-            ${list.length > 0 ? `<button type="button" onclick="App.confirmDeleteAllTrailsInDisc('${discId}')" class="px-3.5 py-2 rounded-xl bg-rose-100 dark:bg-rose-950/60 hover:bg-rose-200 text-rose-700 dark:text-rose-300 text-xs font-extrabold">🗑️ Excluir Todas (${list.length})</button>` : ''}
-            <button type="button" onclick="App.confirmDeleteDiscipline('${discId}')" class="px-3.5 py-2 rounded-xl bg-rose-50 dark:bg-rose-950/40 text-rose-600 text-xs font-extrabold">🗑️ Excluir Matéria</button>
-            <button type="button" onclick="App.importDestDisc='${discId}'; App.setTab('importar');" class="px-3.5 py-2 rounded-xl bg-indigo-600 text-white text-xs font-extrabold">📥 Importar Apostila nesta Matéria</button>
+            ${admin ? `<button type="button" onclick="App.openEditDisciplineModal('${discId}')" class="px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-extrabold">✏️ Editar Matéria</button>` : ''}
+            ${admin && list.length > 0 ? `<button type="button" onclick="App.exportDisciplineTrailsJson('${discId}')" class="px-3.5 py-1.5 rounded-xl bg-emerald-100 dark:bg-emerald-950/60 hover:bg-emerald-200 text-emerald-700 dark:text-emerald-300 text-xs font-extrabold">⬇️ Baixar JSON (${list.length})</button>` : ''}
+            ${admin && totalDiscQuestions > 0 ? `<button type="button" onclick="App.confirmClearDiscTrailQuestions('${discId}')" class="px-3.5 py-1.5 rounded-xl bg-amber-100 dark:bg-amber-950/60 hover:bg-amber-200 text-amber-800 dark:text-amber-300 text-xs font-extrabold">🧹 Limpar Questões (${totalDiscQuestions})</button>` : ''}
+            ${admin && list.length > 0 ? `<button type="button" onclick="App.confirmDeleteAllTrailsInDisc('${discId}')" class="px-3.5 py-1.5 rounded-xl bg-rose-100 dark:bg-rose-950/60 hover:bg-rose-200 text-rose-700 dark:text-rose-300 text-xs font-extrabold">🗑️ Excluir Trilhas (${list.length})</button>` : ''}
+            ${admin ? `<button type="button" onclick="App.confirmDeleteDiscipline('${discId}')" class="px-3.5 py-1.5 rounded-xl bg-rose-50 dark:bg-rose-950/40 text-rose-600 text-xs font-extrabold">🗑️ Excluir Matéria</button>` : ''}
+            ${admin ? `<button type="button" onclick="App.importDestDisc='${discId}'; App.setTab('ajustes');" class="px-3.5 py-1.5 rounded-xl bg-indigo-600 text-white text-xs font-extrabold">📥 Importar Apostila</button>` : ''}
           </div>
         </div>
 
@@ -1358,7 +1787,7 @@ const App = {
         ${list.length === 0 ? `
           <div class="bg-white dark:bg-slate-900 rounded-3xl border border-dashed border-slate-300 dark:border-slate-700 p-8 text-center space-y-3">
             <p class="text-sm font-bold text-slate-500">Nenhuma trilha cadastrada nesta matéria ainda.</p>
-            <button type="button" onclick="App.importDestDisc='${discId}'; App.setTab('importar');" class="px-4 py-2.5 rounded-xl bg-indigo-600 text-white text-xs font-extrabold">📥 Subir apostila .docx agora</button>
+            ${admin ? `<button type="button" onclick="App.importDestDisc='${discId}'; App.setTab('ajustes');" class="px-4 py-2.5 rounded-xl bg-indigo-600 text-white text-xs font-extrabold">📥 Subir apostila .docx agora</button>` : ''}
           </div>
         ` : `
           <div class="responsive-grid-2 grid grid-cols-1 lg:grid-cols-2 gap-3.5">
@@ -1371,18 +1800,16 @@ const App = {
                 <div class="bg-white dark:bg-slate-900 rounded-2xl border ${prog.mastered ? 'border-emerald-300 dark:border-emerald-800' : 'border-slate-200 dark:border-slate-800'} p-4 shadow-sm flex flex-col justify-between gap-3">
                   <div>
                     <div class="flex items-center justify-between gap-1.5 mb-1.5">
-                      <span class="text-[10px] font-black uppercase text-indigo-600 dark:text-indigo-400">Etapa ${idx + 1} • ${escHtml(t.breadcrumb || '')}</span>
-                      <span class="px-2 py-0.5 rounded-full text-[10px] font-black bg-slate-100 dark:bg-slate-800">${qLen > 0 ? `📝 ${qLen}q` : '📖 Teoria'}</span>
+                      <span class="text-[10px] font-black uppercase text-indigo-600 dark:text-indigo-400">Etapa ${idx + 1} • ${escHtml(getTrailAssunto(t))}</span>
+                      <span class="px-2 py-0.5 rounded-full text-[10px] font-black bg-slate-100 dark:bg-slate-800">${qLen}/${MAX_QUESTIONS_PER_TRAIL}q</span>
                     </div>
                     <h3 class="font-black text-sm sm:text-base">${escHtml(t.title)}</h3>
-                    <p class="text-xs text-slate-500 mt-0.5">${escHtml(t.subtitle)} • ${readCount}/${secTotal} lidas • ${qLen} questão(ões)</p>
+                    <p class="text-xs text-slate-500 mt-0.5">${escHtml(t.subtitle)} • ${readCount}/${secTotal} lidas</p>
                   </div>
                   <div class="flex flex-wrap items-center gap-1.5 pt-2 border-t border-slate-100 dark:border-slate-800">
-                    <button type="button" onclick="Player.openTrailRead('${t.id}')" class="flex-1 min-w-[110px] py-2 rounded-xl bg-indigo-600 text-white text-xs font-extrabold">${prog.mastered ? '✅ Revisar' : '📖 Estudar'}</button>
-                    ${qLen > 0 ? `<button type="button" onclick="Player.openTrailQuiz('${t.id}')" class="px-2.5 py-2 rounded-xl bg-indigo-100 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 text-[11px] font-extrabold" title="Resolver questões da trilha">🎯 Quiz</button>` : ''}
-                    <button type="button" onclick="App.openImportTrailQuestionsModal('${t.id}')" class="px-2.5 py-2 rounded-xl bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 text-[11px] font-extrabold" title="Importar Questões (JSON) nesta trilha">📥 JSON</button>
-                    ${qLen > 0 ? `<button type="button" onclick="App.confirmClearTrailQuestions('${t.id}')" class="px-2.5 py-2 rounded-xl bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 text-[11px] font-extrabold" title="Limpar questões desta trilha">🧹</button>` : ''}
-                    <button type="button" onclick="App.confirmDeleteTrail('${t.id}')" class="px-2.5 py-2 rounded-xl bg-rose-100 dark:bg-rose-950/50 text-rose-600 text-[11px] font-extrabold" title="Excluir trilha inteira">🗑️</button>
+                    <button type="button" onclick="Player.openTrailRead('${t.id}')" class="flex-1 py-2 rounded-xl bg-indigo-600 text-white text-xs font-extrabold">${prog.mastered ? '✅ Estudar' : '📖 Estudar'}</button>
+                    ${qLen > 0 ? `<button type="button" onclick="Player.openTrailQuiz('${t.id}')" class="px-3 py-2 rounded-xl bg-indigo-100 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 text-xs font-extrabold">🎯 Quiz</button>` : ''}
+                    ${admin ? `<button type="button" onclick="App.openImportTrailQuestionsModal('${t.id}')" class="px-3 py-2 rounded-xl bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 text-xs font-extrabold">📥 JSON</button>` : ''}
                   </div>
                 </div>
               `;
@@ -1393,7 +1820,340 @@ const App = {
     `;
   },
 
+  // =======================================================================
+  // ABA 3: REVISÕES COM FLASHCARDS (DISCIPLINAS DO EDITAL -> ASSUNTOS)
+  // =======================================================================
+  viewFlashcards() {
+    const currentRole = state.selectedRole || 'all';
+    const discs = getAllDisciplines(currentRole);
+    const admin = isAdminUser();
+    const userCards = state.userFlashcards || [];
+    const catalogCards = state.adminFlashcardsCatalog || [];
+    const userCardIds = new Set(userCards.map((c) => String(c.id)));
+    const availableToDownload = catalogCards.filter((c) => !userCardIds.has(String(c.id)));
+    const totalDueAll = SRSEngine.getDueFlashcards(userCards).length;
+
+    if (this.fcSelectedDiscId) {
+      const d = getDiscipline(this.fcSelectedDiscId);
+      const discAssuntos = getDisciplineAssuntosCatalog(this.fcSelectedDiscId);
+      const discUserCards = userCards.filter((c) => c.disciplineId === this.fcSelectedDiscId);
+      const discCatalogAvailable = availableToDownload.filter((c) => c.disciplineId === this.fcSelectedDiscId);
+      const activeAssunto = this.fcSelectedAssunto;
+      const filteredCards = activeAssunto === 'all'
+        ? discUserCards
+        : discUserCards.filter((c) => String(c.assunto || '').trim() === activeAssunto);
+      const dueInView = SRSEngine.getDueFlashcards(filteredCards);
+
+      return `
+        <div class="space-y-4 animate-fade-in">
+          <div class="flex flex-wrap items-center justify-between gap-2 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-3">
+            <button type="button" onclick="App.fcSelectedDiscId=null; App.fcSelectedAssunto='all'; App.render();" class="px-3 py-1.5 rounded-xl bg-slate-200 dark:bg-slate-800 text-xs font-extrabold">← Todas as Disciplinas</button>
+            <div class="flex flex-wrap items-center gap-2">
+              ${admin ? `<button type="button" onclick="App.openImportFlashcardsJsonModal('${d.id}')" class="px-3.5 py-1.5 rounded-xl bg-amber-400 text-slate-950 text-xs font-black">📥 Importar Flashcards JSON (ADM)</button>` : ''}
+              ${discCatalogAvailable.length > 0 ? `<button type="button" onclick="App.downloadAdminFlashcards('${d.id}')" class="px-3.5 py-1.5 rounded-xl bg-emerald-600 text-white text-xs font-black">⬇️ Baixar da Base (${discCatalogAvailable.length})</button>` : ''}
+              <button type="button" onclick="App.openNewFlashcardModal('${d.id}', App.fcSelectedAssunto === 'all' ? '' : App.fcSelectedAssunto)" class="px-3.5 py-1.5 rounded-xl bg-violet-600 text-white text-xs font-black">+ Criar Cartão</button>
+            </div>
+          </div>
+
+          <div class="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 p-5 flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 class="font-black text-lg">${d.icon || '📘'} ${escHtml(d.short)} — Flashcards</h2>
+              <p class="text-xs text-slate-500">${discUserCards.length} cartão(ões) no seu baralho • ${dueInView.length} para revisar agora (SRS)</p>
+            </div>
+            <div class="flex flex-wrap gap-2">
+              <button type="button" onclick="Player.openFlashcardDeck(${JSON.stringify(dueInView).replace(/"/g, '&quot;')}, 'SRS • ${escHtml(d.short)}')" class="px-4 py-2.5 rounded-xl bg-violet-600 text-white text-xs font-black ${dueInView.length ? '' : 'opacity-40'}" ${dueInView.length ? '' : 'disabled'}>▶ Revisar Vencidos (${dueInView.length})</button>
+              <button type="button" onclick="Player.openFlashcardDeck(${JSON.stringify(filteredCards).replace(/"/g, '&quot;')}, 'Baralho • ${escHtml(d.short)}')" class="px-3.5 py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-extrabold ${filteredCards.length ? '' : 'opacity-40'}" ${filteredCards.length ? '' : 'disabled'}>🃏 Estudar Todos (${filteredCards.length})</button>
+            </div>
+          </div>
+
+          <!-- ASSUNTOS ESPELHADOS DAS TRILHAS E EDITAL -->
+          <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-3 space-y-2">
+            <p class="text-[10px] font-black uppercase text-slate-400">Assuntos da Disciplina (espelhados do Edital / Trilhas):</p>
+            <div class="flex flex-wrap gap-1.5">
+              <button type="button" onclick="App.fcSelectedAssunto='all'; App.render();" class="px-3 py-1.5 rounded-xl text-xs font-extrabold ${activeAssunto === 'all' ? 'bg-violet-600 text-white' : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'}">Todos (${discUserCards.length})</button>
+              ${discAssuntos.map((ass) => {
+                const cnt = discUserCards.filter((c) => String(c.assunto || '').trim() === ass).length;
+                return `<button type="button" onclick="App.fcSelectedAssunto=${JSON.stringify(ass).replace(/"/g, '&quot;')}; App.render();" class="px-3 py-1.5 rounded-xl text-xs font-extrabold ${activeAssunto === ass ? 'bg-violet-600 text-white' : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'}">${escHtml(ass)} (${cnt})</button>`;
+              }).join('')}
+            </div>
+          </div>
+
+          ${filteredCards.length === 0 ? `
+            <div class="bg-white dark:bg-slate-900 rounded-3xl border border-dashed border-slate-300 dark:border-slate-700 p-8 text-center space-y-3">
+              <p class="text-xs font-bold text-slate-500">Nenhum flashcard neste assunto ainda. Crie um cartão pessoal ou baixe os cartões da base do ADM.</p>
+              <div class="flex flex-wrap justify-center gap-2">
+                <button type="button" onclick="App.openNewFlashcardModal('${d.id}', App.fcSelectedAssunto === 'all' ? '' : App.fcSelectedAssunto)" class="px-4 py-2.5 rounded-xl bg-violet-600 text-white text-xs font-black">+ Criar Primeiro Cartão</button>
+                ${discCatalogAvailable.length > 0 ? `<button type="button" onclick="App.downloadAdminFlashcards('${d.id}')" class="px-4 py-2.5 rounded-xl bg-emerald-600 text-white text-xs font-black">⬇️ Baixar da Base (${discCatalogAvailable.length})</button>` : ''}
+              </div>
+            </div>
+          ` : `
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+              ${filteredCards.map((fc) => {
+                const srsRec = state.fcSrs?.[fc.id];
+                const isDue = !srsRec || srsRec.due <= todayISO(0);
+                return `
+                  <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 space-y-2 text-xs">
+                    <div class="flex items-center justify-between gap-2">
+                      <span class="px-2 py-0.5 rounded bg-violet-100 dark:bg-violet-950/60 text-violet-700 dark:text-violet-300 text-[10px] font-black truncate">${escHtml(fc.assunto || 'Geral')}</span>
+                      <div class="flex items-center gap-1.5 shrink-0">
+                        <span class="text-[10px] font-bold ${isDue ? 'text-orange-600' : 'text-emerald-600'}">${isDue ? '🔄 Hoje' : `📅 ${srsRec.due}`}</span>
+                        <button type="button" onclick="App.deleteUserFlashcard('${fc.id}')" class="text-rose-500 font-bold" title="Excluir cartão">🗑️</button>
+                      </div>
+                    </div>
+                    <p class="font-black text-sm">${escHtml(fc.frente)}</p>
+                    <p class="text-slate-600 dark:text-slate-300 pt-1 border-t border-slate-100 dark:border-slate-800">${escHtml(fc.verso)}</p>
+                    ${fc.bizu ? `<p class="text-[11px] font-bold text-amber-700 dark:text-amber-300">💡 ${escHtml(fc.bizu)}</p>` : ''}
+                  </div>
+                `;
+              }).join('')}
+            </div>
+          `}
+        </div>
+      `;
+    }
+
+    return `
+      <div class="space-y-4 animate-fade-in">
+        <div class="bg-gradient-to-br from-violet-600 to-indigo-700 text-white rounded-3xl p-5 shadow-md flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div>
+            <p class="text-[11px] font-bold uppercase tracking-wider text-violet-200">Recordação Ativa • Revisão Espaçada (SRS)</p>
+            <h2 class="font-black text-xl sm:text-2xl mt-0.5">🃏 Revisões com Flashcards</h2>
+            <p class="text-xs text-violet-100 mt-1">${userCards.length} cartão(ões) no seu baralho • ${totalDueAll} vencido(s) hoje</p>
+          </div>
+          <div class="flex flex-wrap gap-2">
+            ${admin ? `<button type="button" onclick="App.openImportFlashcardsJsonModal('')" class="px-4 py-2.5 rounded-2xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-black shadow">📥 Importar Flashcards JSON (ADM)</button>` : ''}
+            ${availableToDownload.length > 0 ? `<button type="button" onclick="App.downloadAdminFlashcards('all')" class="px-4 py-2.5 rounded-2xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-black shadow">⬇️ Baixar da Base (${availableToDownload.length})</button>` : ''}
+            <button type="button" onclick="App.openNewFlashcardModal('', '')" class="px-4 py-2.5 rounded-2xl bg-white/15 hover:bg-white/25 text-white text-xs font-extrabold backdrop-blur">+ Criar Cartão</button>
+            <button type="button" onclick="Player.openFlashcardDeck(SRSEngine.getDueFlashcards(state.userFlashcards || []), 'Revisão Espaçada Geral')" class="px-4 py-2.5 rounded-2xl bg-white text-violet-700 text-xs font-black shadow ${totalDueAll ? '' : 'opacity-50'}" ${totalDueAll ? '' : 'disabled'}>▶ Revisar Hoje (${totalDueAll})</button>
+          </div>
+        </div>
+
+        ${discs.length === 0 ? `
+          <div class="bg-white dark:bg-slate-900 rounded-3xl border border-dashed border-slate-300 dark:border-slate-700 p-8 text-center">
+            <p class="text-sm font-bold text-slate-500">Nenhuma disciplina cadastrada para o cargo selecionado no Perfil.</p>
+          </div>
+        ` : `
+          <div class="responsive-grid-3 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
+            ${discs.map((d) => {
+              const dCards = userCards.filter((c) => c.disciplineId === d.id);
+              const dDue = SRSEngine.getDueFlashcards(dCards).length;
+              const dBaseAvail = availableToDownload.filter((c) => c.disciplineId === d.id).length;
+              const assuntosCount = getDisciplineAssuntosCatalog(d.id).length;
+              return `
+                <div onclick="App.fcSelectedDiscId='${d.id}'; App.fcSelectedAssunto='all'; App.render();" class="cursor-pointer bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 hover:border-violet-400 p-4 transition shadow-sm flex flex-col justify-between gap-3">
+                  <div class="flex items-start justify-between gap-2">
+                    <div class="flex items-center gap-2.5 min-w-0">
+                      <span class="w-9 h-9 rounded-xl bg-violet-50 dark:bg-violet-950/50 flex items-center justify-center text-lg shrink-0">${d.icon || '📘'}</span>
+                      <div class="min-w-0">
+                        <h3 class="font-black text-sm truncate">${escHtml(d.short)}</h3>
+                        <p class="text-[11px] text-slate-400">${assuntosCount} assunto(s) do edital</p>
+                      </div>
+                    </div>
+                    ${dDue > 0 ? `<span class="px-2 py-0.5 rounded-full bg-violet-600 text-white text-[10px] font-black">${dDue} hoje</span>` : ''}
+                  </div>
+                  <div class="flex items-center justify-between text-[11px] font-extrabold pt-2 border-t border-slate-100 dark:border-slate-800">
+                    <span class="text-slate-500">🃏 ${dCards.length} cartão(ões)</span>
+                    ${dBaseAvail > 0 ? `<span class="text-emerald-600 dark:text-emerald-400">⬇️ +${dBaseAvail} na base</span>` : `<span class="text-violet-600 dark:text-violet-400">Abrir →</span>`}
+                  </div>
+                </div>
+              `;
+            }).join('')}
+          </div>
+        `}
+      </div>
+    `;
+  },
+
+  openNewFlashcardModal(preDiscId = '', preAssunto = '') {
+    const discs = getAllDisciplines('all');
+    const selectedDisc = preDiscId || discs[0]?.id || '';
+    const assuntos = selectedDisc ? getDisciplineAssuntosCatalog(selectedDisc) : [];
+    Modal.open(`
+      <div class="space-y-3">
+        <div class="flex items-center justify-between">
+          <h3 class="font-black text-base">🃏 Novo Flashcard Pessoal</h3>
+          <button type="button" onclick="Modal.close()" class="text-slate-400 font-bold">✕</button>
+        </div>
+        <div>
+          <label class="text-[10px] font-black uppercase text-slate-400 block mb-1">Disciplina</label>
+          <select id="nfc-disc" onchange="App.updateFlashcardModalAssuntos(this.value)" class="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 text-xs font-bold">
+            ${discs.map((d) => `<option value="${d.id}" ${d.id === selectedDisc ? 'selected' : ''}>${escHtml(d.short)}</option>`).join('')}
+          </select>
+        </div>
+        <div>
+          <label class="text-[10px] font-black uppercase text-slate-400 block mb-1">Assunto (do Edital / Trilhas ou novo)</label>
+          <input id="nfc-assunto" list="nfc-assunto-list" value="${escHtml(preAssunto)}" placeholder="Selecione ou digite o assunto" class="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 text-xs font-bold" />
+          <datalist id="nfc-assunto-list">
+            ${assuntos.map((a) => `<option value="${escHtml(a)}"></option>`).join('')}
+          </datalist>
+        </div>
+        <div>
+          <label class="text-[10px] font-black uppercase text-slate-400 block mb-1">Frente (Pergunta / Conceito)</label>
+          <textarea id="nfc-frente" rows="2" placeholder="Digite a pergunta..." class="w-full p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 text-xs font-semibold"></textarea>
+        </div>
+        <div>
+          <label class="text-[10px] font-black uppercase text-slate-400 block mb-1">Verso (Resposta)</label>
+          <textarea id="nfc-verso" rows="3" placeholder="Digite a resposta..." class="w-full p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 text-xs font-semibold"></textarea>
+        </div>
+        <div>
+          <label class="text-[10px] font-black uppercase text-slate-400 block mb-1">Bizu / Dica (Opcional)</label>
+          <input id="nfc-bizu" placeholder="Dica curta para memorização" class="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 text-xs" />
+        </div>
+        <button type="button" onclick="App.saveNewFlashcard()" class="w-full py-2.5 rounded-xl bg-violet-600 text-white text-xs font-black">Salvar Flashcard</button>
+      </div>
+    `);
+  },
+
+  updateFlashcardModalAssuntos(discId) {
+    const dl = document.getElementById('nfc-assunto-list');
+    if (!dl) return;
+    const assuntos = getDisciplineAssuntosCatalog(discId);
+    dl.innerHTML = assuntos.map((a) => `<option value="${escHtml(a)}"></option>`).join('');
+  },
+
+  saveNewFlashcard() {
+    const discId = document.getElementById('nfc-disc')?.value || '';
+    const assunto = (document.getElementById('nfc-assunto')?.value || '').trim() || 'Geral';
+    const frente = (document.getElementById('nfc-frente')?.value || '').trim();
+    const verso = (document.getElementById('nfc-verso')?.value || '').trim();
+    const bizu = (document.getElementById('nfc-bizu')?.value || '').trim();
+    if (!frente || !verso) { showToast('Preencha frente e verso do cartão.', 'warn'); return; }
+    if (!Array.isArray(state.userFlashcards)) state.userFlashcards = [];
+    state.userFlashcards.unshift({
+      id: uid('ufc'),
+      disciplineId: discId,
+      assunto,
+      frente,
+      verso,
+      bizu,
+      source: 'user'
+    });
+    persistState(true, false);
+    Modal.close();
+    showToast('Flashcard adicionado ao seu baralho!', 'success');
+    this.render();
+  },
+
+  deleteUserFlashcard(cardId) {
+    state.userFlashcards = (state.userFlashcards || []).filter((c) => c.id !== cardId);
+    if (state.fcSrs) delete state.fcSrs[cardId];
+    persistState(true, false);
+    showToast('Flashcard removido do seu baralho.', 'info');
+    this.render();
+  },
+
+  downloadAdminFlashcards(discFilter = 'all') {
+    const catalog = state.adminFlashcardsCatalog || [];
+    const existingIds = new Set((state.userFlashcards || []).map((c) => String(c.id)));
+    const toImport = catalog.filter((c) => {
+      if (existingIds.has(String(c.id))) return false;
+      if (discFilter && discFilter !== 'all' && c.disciplineId !== discFilter) return false;
+      return true;
+    });
+    if (!toImport.length) {
+      showToast('Todos os flashcards desta seleção já estão no seu baralho.', 'info');
+      return;
+    }
+    if (!Array.isArray(state.userFlashcards)) state.userFlashcards = [];
+    toImport.forEach((c) => state.userFlashcards.push({ ...c, source: 'admin_catalog' }));
+    persistState(true, false);
+    showToast(`⬇️ ${toImport.length} flashcard(s) baixado(s) para o seu baralho SRS!`, 'success');
+    this.render();
+  },
+
+  openImportFlashcardsJsonModal(defaultDiscId = '') {
+    if (!isAdminUser()) { showToast('🔒 Acesso restrito ao Administrador.', 'error'); return; }
+    const discs = getAllDisciplines('all');
+    const chosenDisc = defaultDiscId || discs[0]?.id || '';
+    Modal.open(`
+      <div class="space-y-4">
+        <div class="flex items-center justify-between">
+          <h3 class="font-black text-base">📥 Importar Flashcards JSON (Base Oficial ADM)</h3>
+          <button type="button" onclick="Modal.close()" class="text-slate-400 font-bold">✕</button>
+        </div>
+        <p class="text-xs text-slate-500">Os flashcards importados alimentam a base oficial (disponível para os alunos baixarem) e também entram no seu baralho.</p>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+          <div>
+            <label class="text-[10px] font-black uppercase text-slate-400 block mb-1">Disciplina Padrão</label>
+            <select id="ifc-disc" class="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 text-xs font-bold">
+              ${discs.map((d) => `<option value="${d.id}" ${d.id === chosenDisc ? 'selected' : ''}>${escHtml(d.short)}</option>`).join('')}
+            </select>
+          </div>
+          <div>
+            <label class="text-[10px] font-black uppercase text-slate-400 block mb-1">Assunto Padrão</label>
+            <input id="ifc-assunto" placeholder="Ex: Interpretação Textual" class="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 text-xs font-bold" />
+          </div>
+        </div>
+        <label class="inline-flex items-center gap-2 px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-extrabold cursor-pointer">
+          📂 Selecionar arquivo(s) .JSON
+          <input type="file" accept=".json" multiple class="hidden" onchange="App.handleBatchTrailJsonFiles(this.files, '')" />
+        </label>
+        <textarea id="ifc-raw" rows="6" placeholder='{"assunto":"Protocolo","flashcards":[{"frente":"Pergunta...","verso":"Resposta...","bizu":"Opcional"}]}' class="w-full p-3 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-mono"></textarea>
+        <button type="button" onclick="App.saveFlashcardsFromJsonModal()" class="w-full py-3 rounded-2xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-black shadow">✅ Salvar Flashcards na Base Oficial</button>
+      </div>
+    `);
+  },
+
+  saveFlashcardsFromJsonModal() {
+    if (!isAdminUser()) return;
+    try {
+      const raw = (document.getElementById('ifc-raw')?.value || '').trim();
+      if (!raw) throw new Error('Cole o JSON de flashcards.');
+      const parsed = JSON.parse(raw);
+      const defaultDiscId = document.getElementById('ifc-disc')?.value || '';
+      const defaultAssunto = (document.getElementById('ifc-assunto')?.value || '').trim() || 'Geral';
+      const count = this.importFlashcardsFromParsed(parsed, { disciplineId: defaultDiscId, assunto: defaultAssunto });
+      if (!count) throw new Error('Nenhum flashcard válido encontrado no JSON.');
+      persistState(true, true);
+      Modal.close();
+      showToast(`✅ ${count} flashcard(s) adicionado(s) à base oficial!`, 'success');
+      this.render();
+    } catch (e) {
+      showToast('Erro no JSON: ' + e.message, 'error');
+    }
+  },
+
+  importFlashcardsFromParsed(parsed, defaults = {}) {
+    const collected = [];
+    const extractFrom = (obj, parentDefaults) => {
+      if (!obj || typeof obj !== 'object') return;
+      const localDefaults = {
+        disciplineId: obj.disciplinaId || obj.disciplineId || resolveDisciplineIdFromHint(obj.disciplina || obj.materia) || parentDefaults.disciplineId || '',
+        assunto: obj.assunto || parentDefaults.assunto || 'Geral'
+      };
+      if (Array.isArray(obj.flashcards)) {
+        collected.push(...ApostilaParser.normalizeFlashcards(obj.flashcards, localDefaults));
+      } else if (obj.frente && obj.verso) {
+        collected.push(...ApostilaParser.normalizeFlashcards([obj], localDefaults));
+      }
+      if (Array.isArray(obj.lote)) {
+        obj.lote.forEach((sub) => extractFrom(sub, localDefaults));
+      }
+    };
+
+    if (Array.isArray(parsed)) parsed.forEach((item) => extractFrom(item, defaults));
+    else extractFrom(parsed, defaults);
+
+    if (!collected.length) return 0;
+    if (!Array.isArray(state.adminFlashcardsCatalog)) state.adminFlashcardsCatalog = [];
+    if (!Array.isArray(state.userFlashcards)) state.userFlashcards = [];
+
+    const catMap = new Map(state.adminFlashcardsCatalog.map((c) => [String(c.id), c]));
+    const usrMap = new Map(state.userFlashcards.map((c) => [String(c.id), c]));
+    collected.forEach((fc) => {
+      catMap.set(String(fc.id), fc);
+      usrMap.set(String(fc.id), { ...fc, source: 'admin_catalog' });
+    });
+    state.adminFlashcardsCatalog = Array.from(catMap.values());
+    state.userFlashcards = Array.from(usrMap.values());
+    return collected.length;
+  },
+
+  // =======================================================================
+  // AÇÕES DE TRILHAS, QUESTÕES E DISCIPLINAS
+  // =======================================================================
   confirmClearTrailQuestions(trailId) {
+    if (!isAdminUser()) return;
     const t = state.trails.find((x) => x.id === trailId);
     if (!t) return;
     const count = Player.getTrailQuestions(t).length;
@@ -1415,24 +2175,22 @@ const App = {
   },
 
   clearTrailQuestions(trailId) {
+    if (!isAdminUser()) return;
     const t = state.trails.find((x) => x.id === trailId);
     if (!t) return;
-    const removedIds = new Set([
-      ...(t.questions || []).map((q) => String(q.id)),
-      ...(state.questionBank || []).filter((q) => q.trailId === trailId).map((q) => String(q.id))
-    ]);
+    const removedIds = new Set((t.questions || []).map((q) => String(q.id)));
     t.questions = [];
-    state.questionBank = (state.questionBank || []).filter((q) => q.trailId !== trailId);
     state.errors = (state.errors || []).filter((id) => !removedIds.has(String(id)));
     removedIds.forEach((qid) => delete state.srs[qid]);
     if (state.progress[trailId]) state.progress[trailId].mastered = false;
-    persistState(true, isAdminUser());
+    persistState(true, true);
     showToast(`Questões da trilha "${t.title}" removidas.`, 'info');
     if (!document.getElementById('player-overlay').classList.contains('hidden') && Player.mode === 'read') Player.renderRead();
     else this.render();
   },
 
   confirmClearDiscTrailQuestions(discId) {
+    if (!isAdminUser()) return;
     const d = getDiscipline(discId);
     const list = state.trails.filter((t) => t.disciplineId === discId);
     const totalQ = list.reduce((sum, t) => sum + Player.getTrailQuestions(t).length, 0);
@@ -1455,60 +2213,56 @@ const App = {
   },
 
   clearDiscTrailQuestions(discId) {
+    if (!isAdminUser()) return;
     const list = state.trails.filter((t) => t.disciplineId === discId);
-    const trailIds = new Set(list.map((t) => t.id));
     const removedIds = new Set();
     list.forEach((t) => {
       (t.questions || []).forEach((q) => removedIds.add(String(q.id)));
       t.questions = [];
       if (state.progress[t.id]) state.progress[t.id].mastered = false;
     });
-    (state.questionBank || []).forEach((q) => {
-      if (trailIds.has(q.trailId)) removedIds.add(String(q.id));
-    });
-    state.questionBank = (state.questionBank || []).filter((q) => !trailIds.has(q.trailId));
     state.errors = (state.errors || []).filter((id) => !removedIds.has(String(id)));
     removedIds.forEach((qid) => delete state.srs[qid]);
-    persistState(true, isAdminUser());
+    persistState(true, true);
     showToast(`${removedIds.size} questão(ões) removida(s) das trilhas.`, 'info');
     this.render();
   },
 
   openImportTrailQuestionsModal(trailId) {
+    if (!isAdminUser()) { showToast('🔒 Acesso restrito ao Administrador.', 'error'); return; }
     const t = state.trails.find((x) => x.id === trailId);
     if (!t) return;
     const currentCount = Player.getTrailQuestions(t).length;
+    const remainingSlots = Math.max(0, MAX_QUESTIONS_PER_TRAIL - currentCount);
 
     Modal.open(`
       <div class="space-y-4">
         <div class="flex items-center justify-between">
-          <h3 class="font-black text-base">📥 Importar Questões Objetivas (JSON)</h3>
+          <h3 class="font-black text-base">📥 Importar Conteúdo da Trilha (JSON)</h3>
           <button type="button" onclick="Modal.close()" class="text-slate-400 font-bold">✕</button>
         </div>
         <div class="p-3 rounded-2xl bg-indigo-50/70 dark:bg-indigo-950/40 border border-indigo-200/70 dark:border-indigo-800/70 text-xs">
           <p class="font-black text-indigo-700 dark:text-indigo-300 truncate">${escHtml(t.title)}</p>
-          <p class="text-[11px] text-slate-500 mt-0.5">Questões atuais nesta trilha: <strong>${currentCount}</strong> • Suporta 1 ou vários .json e lote.</p>
+          <p class="text-[11px] text-slate-500 mt-0.5">Questões atuais: <strong>${currentCount}/${MAX_QUESTIONS_PER_TRAIL}</strong> (vagas no modo adicionar: <strong>${remainingSlots}</strong>) • Suporta <code>questoesObjetivas</code> e <code>revisaoRapida</code>.</p>
         </div>
         <div class="space-y-2.5">
-          <div class="flex flex-wrap items-center justify-between gap-2">
-            <label for="tq-json-file" class="px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 text-xs font-extrabold cursor-pointer">
-              📄 Selecionar arquivo(s) .json
-              <input id="tq-json-file" name="tq-json-file" type="file" accept=".json" multiple class="hidden" onchange="App.handleBatchTrailJsonFiles(this.files, '${t.id}')" />
-            </label>
-          </div>
-          <textarea id="tq-json-raw" name="tq-json-raw" rows="7" placeholder='Cole o JSON de questões objetivas ou um lote...' class="w-full p-3 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-mono"></textarea>
+          <label for="tq-json-file" class="inline-flex items-center gap-2 px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 text-xs font-extrabold cursor-pointer">
+            📄 Selecionar arquivo(s) .json
+            <input id="tq-json-file" name="tq-json-file" type="file" accept=".json" multiple class="hidden" onchange="App.handleBatchTrailJsonFiles(this.files, '${t.id}')" />
+          </label>
+          <textarea id="tq-json-raw" name="tq-json-raw" rows="7" placeholder='Cole o JSON da trilha (questoesObjetivas, revisaoRapida)...' class="w-full p-3 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-mono"></textarea>
           <div class="flex items-center gap-4 text-xs font-bold">
             <label class="flex items-center gap-1.5 cursor-pointer">
               <input type="radio" name="tq-mode" value="replace" checked class="accent-indigo-600" />
-              <span>Substituir questões da trilha</span>
+              <span>Substituir itens da trilha</span>
             </label>
             <label class="flex items-center gap-1.5 cursor-pointer">
               <input type="radio" name="tq-mode" value="append" class="accent-indigo-600" />
-              <span>Adicionar às existentes (deduplicando)</span>
+              <span>Adicionar aos existentes</span>
             </label>
           </div>
         </div>
-        <button type="button" onclick="App.saveTrailQuestionsFromJson('${t.id}')" class="w-full py-3 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black shadow">✅ Salvar / Rotear Questões</button>
+        <button type="button" onclick="App.saveTrailQuestionsFromJson('${t.id}')" class="w-full py-3 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black shadow">✅ Salvar na Trilha</button>
       </div>
     `);
   },
@@ -1539,6 +2293,7 @@ const App = {
     const defaultTrailTitle = defaults.trailTitle || '';
     const defaultDiscId = defaults.disciplineId || '';
     const defaultTrailId = defaults.trailId || '';
+    const defaultAssunto = defaults.assunto || '';
 
     return rawItems.map((q, idx) => {
       if (!q || !q.enunciado) {
@@ -1558,7 +2313,7 @@ const App = {
       }
 
       const resolvedDiscId = q.disciplinaId || q.disciplineId || resolveDisciplineIdFromHint(q.disciplina || q.materia) || defaultDiscId;
-      const assuntoStr = String(q.assunto || q.topicoRef || defaultTrailTitle || 'Geral').trim();
+      const assuntoStr = String(q.assunto || q.topicoRef || defaultAssunto || defaultTrailTitle || 'Geral').trim();
       const cargosArr = normalizeRolesArray(q.cargo || q.cargos || defaults.cargo || 'all');
       const diffNorm = normalizeDifficulty(q.dificuldade || defaults.dificuldade || 'medio');
 
@@ -1622,11 +2377,53 @@ const App = {
     return items;
   },
 
+  applyTrailExtrasFromParsed(parsed, defaultTrailId = '', appendMode = false) {
+    const mergeArray = (existingArr, incomingArr) => {
+      const base = appendMode ? [...(existingArr || [])] : [];
+      const seen = new Set(base.map((x) => String(x.id || `${x.titulo}|${x.pontoChave}`).trim().toLowerCase()));
+      let added = 0;
+      incomingArr.forEach((item) => {
+        const key = String(item.id || `${item.titulo}|${item.pontoChave}`).trim().toLowerCase();
+        if (!seen.has(key)) {
+          seen.add(key);
+          base.push(item);
+          added++;
+        }
+      });
+      return { list: base, added };
+    };
+
+    const handleSingleTrailExtras = (obj, fallbackHint = '') => {
+      if (!obj || typeof obj !== 'object') return 0;
+      const hint = obj.trilhaId || obj.trailId || obj.trilhaNumero || obj.numero || obj.title || fallbackHint || '';
+      const targetTrail = this.resolveTrailFromHint(hint, defaultTrailId);
+      if (!targetTrail) return 0;
+
+      const rawQr = Array.isArray(obj.revisaoRapida) ? obj.revisaoRapida : (Array.isArray(obj.quickReview) ? obj.quickReview : null);
+      if (!rawQr) return 0;
+      const normQr = ApostilaParser.normalizeQuickReview(rawQr);
+      const resQr = mergeArray(targetTrail.quickReview, normQr);
+      targetTrail.quickReview = resQr.list;
+      return appendMode ? resQr.added : normQr.length;
+    };
+
+    let totalQr = 0;
+    if (Array.isArray(parsed)) {
+      parsed.forEach((p) => { totalQr += handleSingleTrailExtras(p); });
+    } else if (parsed && typeof parsed === 'object') {
+      totalQr += handleSingleTrailExtras(parsed);
+      if (Array.isArray(parsed.lote)) {
+        parsed.lote.forEach((sub) => { totalQr += handleSingleTrailExtras(sub); });
+      }
+    }
+    return totalQr;
+  },
+
   upsertBankQuestions(normalizedList) {
     if (!Array.isArray(state.questionBank)) state.questionBank = [];
     const byId = new Map(state.questionBank.map((q) => [String(q.id), q]));
     normalizedList.forEach((nq) => {
-      byId.set(String(nq.id), nq);
+      if (!nq.trailId) byId.set(String(nq.id), nq);
     });
     state.questionBank = Array.from(byId.values());
   },
@@ -1634,6 +2431,7 @@ const App = {
   routeAndMergeBatchPayloads(entriesWithHints, defaultTrailId = '', appendMode = false) {
     const grouped = new Map();
     const bankOnlyRaw = [];
+    let cappedCount = 0;
 
     entriesWithHints.forEach(({ q, hint }) => {
       const targetTrail = this.resolveTrailFromHint(hint, defaultTrailId);
@@ -1650,27 +2448,32 @@ const App = {
       const normalized = this.normalizeQuestionList(rawQs, {
         trailTitle: trail.title,
         disciplineId: trail.disciplineId,
-        trailId: trail.id
-      });
-      const existing = appendMode ? [...(trail.questions || [])] : [];
-      const seenKeys = new Set(existing.map((eq) => `${String(eq.enunciado || '').trim().toLowerCase()}`));
+        trailId: trail.id,
+        assunto: getTrailAssunto(trail)
+      }).map((item) => ({ ...item, trailId: trail.id }));
+
+      const baseList = appendMode ? [...(trail.questions || [])] : [];
+      const seenKeys = new Set(baseList.map((eq) => String(eq.enunciado || '').trim().toLowerCase()));
       let addedCount = 0;
 
-      normalized.forEach((nq) => {
+      for (const nq of normalized) {
+        if (baseList.length >= MAX_QUESTIONS_PER_TRAIL) {
+          cappedCount++;
+          continue;
+        }
         const key = String(nq.enunciado || '').trim().toLowerCase();
         if (!seenKeys.has(key)) {
           seenKeys.add(key);
-          existing.push(nq);
+          baseList.push(nq);
           addedCount++;
         }
-      });
+      }
 
-      trail.questions = existing;
-      this.upsertBankQuestions(normalized);
+      trail.questions = baseList.slice(0, MAX_QUESTIONS_PER_TRAIL);
       summary.push({
         trailId: trail.id,
         title: trail.title,
-        importedCount: appendMode ? addedCount : normalized.length,
+        importedCount: appendMode ? addedCount : trail.questions.length,
         totalInTrail: trail.questions.length
       });
     });
@@ -1678,7 +2481,7 @@ const App = {
     if (bankOnlyRaw.length > 0) {
       const normalizedBank = this.normalizeQuestionList(bankOnlyRaw, {
         disciplineId: this.importDestDisc || state.customDisciplines?.[0]?.id || ''
-      });
+      }).map((item) => ({ ...item, trailId: '' }));
       this.upsertBankQuestions(normalizedBank);
       summary.push({
         trailId: '',
@@ -1688,56 +2491,82 @@ const App = {
       });
     }
 
-    return { summary };
+    return { summary, cappedCount };
   },
 
   async handleBatchTrailJsonFiles(fileList, defaultTrailId = '') {
+    if (!isAdminUser()) { showToast('🔒 Acesso restrito ao Administrador.', 'error'); return; }
     const files = Array.from(fileList || []).filter((f) => f.name.toLowerCase().endsWith('.json'));
     if (!files.length) return;
     try {
       const allEntries = [];
+      const parsedDocs = [];
       for (const file of files) {
         const txt = await file.text();
         const parsed = JSON.parse(txt);
+        parsedDocs.push({ parsed, hint: file.name });
         const extracted = this.extractQuestionsFromParsedPayload(parsed);
         extracted.forEach((item) => {
           allEntries.push({ q: item.q, hint: item.hint || file.name });
         });
       }
-      if (!allEntries.length) throw new Error('Nenhuma questão encontrada nos arquivos selecionados.');
 
       const appendMode = document.querySelector('input[name="tq-mode"]:checked')?.value === 'append';
+      let totalQr = 0;
+      let totalFc = 0;
+      parsedDocs.forEach(({ parsed, hint }) => {
+        totalQr += this.applyTrailExtrasFromParsed(parsed, defaultTrailId || hint, appendMode);
+        totalFc += this.importFlashcardsFromParsed(parsed, {
+          disciplineId: this.importDestDisc || state.customDisciplines?.[0]?.id || ''
+        });
+      });
+
       const res = this.routeAndMergeBatchPayloads(allEntries, defaultTrailId, appendMode);
-      if (!res.summary.length) throw new Error('Nenhuma questão importada.');
+      if (!res.summary.length && totalQr === 0 && totalFc === 0) {
+        throw new Error('Nenhum conteúdo encontrado nos arquivos selecionados.');
+      }
 
       this.batchSummary = res.summary;
-      persistState(true, isAdminUser());
+      persistState(true, true);
       Modal.close();
       const totalImported = res.summary.reduce((a, b) => a + b.importedCount, 0);
-      showToast(`Importadas ${totalImported} questão(ões)!`, 'success');
-      this.render();
+      showToast(
+        `Importado: ${totalImported} questão(ões), ${totalFc} flashcard(s) e ${totalQr} revisão(ões) rápida(s).`,
+        res.cappedCount > 0 ? 'warn' : 'success'
+      );
+      if (!document.getElementById('player-overlay').classList.contains('hidden') && Player.mode === 'read') {
+        Player.renderRead();
+      } else {
+        this.render();
+      }
     } catch (e) {
       showToast('Erro na importação em lote: ' + e.message, 'error');
     }
   },
 
   saveTrailQuestionsFromJson(trailId) {
+    if (!isAdminUser()) { showToast('🔒 Acesso restrito ao Administrador.', 'error'); return; }
     try {
       const raw = (document.getElementById('tq-json-raw')?.value || '').trim();
-      if (!raw) throw new Error('Cole o JSON de questões ou selecione arquivo(s) .json.');
+      if (!raw) throw new Error('Cole o JSON ou selecione arquivo(s) .json.');
       const parsed = JSON.parse(raw);
       const entries = this.extractQuestionsFromParsedPayload(parsed);
-      if (!entries.length) throw new Error('JSON sem questões reconhecíveis.');
-
       const mode = document.querySelector('input[name="tq-mode"]:checked')?.value || 'replace';
+      const totalQr = this.applyTrailExtrasFromParsed(parsed, trailId, mode === 'append');
       const res = this.routeAndMergeBatchPayloads(entries, trailId, mode === 'append');
-      if (!res.summary.length) throw new Error('Nenhuma questão importada.');
+
+      if (!res.summary.length && totalQr === 0) {
+        throw new Error('JSON sem questões ou revisão rápida reconhecíveis.');
+      }
 
       this.batchSummary = res.summary;
-      persistState(true, isAdminUser());
+      persistState(true, true);
       Modal.close();
       const totalImported = res.summary.reduce((a, b) => a + b.importedCount, 0);
-      showToast(`${totalImported} questão(ões) salva(s)!`, 'success');
+      showToast(
+        `Salvo: ${totalImported} questão(ões) e ${totalQr} revisão(ões) rápida(s).`,
+        res.cappedCount > 0 ? 'warn' : 'success'
+      );
 
       if (!document.getElementById('player-overlay').classList.contains('hidden') && Player.mode === 'read') {
         Player.renderRead();
@@ -1749,6 +2578,9 @@ const App = {
     }
   },
 
+  // =======================================================================
+  // ABA 4: SIMULADOS & QUESTÕES
+  // =======================================================================
   getFilteredBankQuestions() {
     return QuestionBankIndex.query({
       role: this.bankFilterRole,
@@ -1795,8 +2627,8 @@ const App = {
   viewRevisoes() {
     const dueAll = SRSEngine.getDueQuestions(false);
     const duePrio = SRSEngine.getDueQuestions(true);
-    const discs = getAllDisciplines(this.bankFilterRole !== 'all' ? this.bankFilterRole : (state.selectedRole || 'all'));
-    const assuntos = QuestionBankIndex.getAssuntos(this.bankFilterDisc);
+    const discs = getAllDisciplines(this.bankFilterRole !== 'all' ? this.bankFilterRole : 'all');
+    const assuntos = QuestionBankIndex.getAssuntos(this.bankFilterDisc, this.bankFilterRole);
     const filteredBank = this.getFilteredBankQuestions();
 
     return `
@@ -1855,7 +2687,7 @@ const App = {
 
             <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
               <p class="text-xs font-extrabold text-slate-500">
-                Exibindo <span class="text-indigo-600 dark:text-indigo-400">${filteredBank.length}</span> questão(ões) no banco
+                Exibindo <span class="text-indigo-600 dark:text-indigo-400">${filteredBank.length}</span> questão(ões) no banco (questões de trilhas ficam exclusivas de cada trilha)
               </p>
               <div class="flex flex-wrap gap-2">
                 <button type="button" onclick="App.startFilteredPractice()" class="px-4 py-2 rounded-xl bg-indigo-600 text-white text-xs font-black">▶ Resolver Filtradas (${filteredBank.length})</button>
@@ -1925,10 +2757,10 @@ const App = {
             <h3 class="font-black text-sm">📦 Cadernos &amp; Cartões-Resposta Salvos (${customExams.length})</h3>
             <div class="flex flex-wrap gap-2">
               <button type="button" onclick="Player.openQuickKeyModal()" class="px-3 py-1.5 rounded-xl bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 text-xs font-extrabold">+ Colar Gabarito Avulso</button>
-              ${admin ? `<button type="button" onclick="App.tab='gerenciador'; App.mgrSubTab='json_exams'; App.render();" class="px-3 py-1.5 rounded-xl bg-indigo-100 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 text-xs font-extrabold">+ Importar Simulado JSON</button>` : ''}
+              ${admin ? `<button type="button" onclick="App.tab='ajustes'; App.mgrSubTab='json_exams'; App.render();" class="px-3 py-1.5 rounded-xl bg-indigo-100 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 text-xs font-extrabold">+ Importar Simulado JSON</button>` : ''}
             </div>
           </div>
-          ${customExams.length === 0 ? '<p class="text-xs text-slate-400">Nenhum simulado ou cartão-resposta salvo ainda. Importe um simulado em JSON no Gerenciador ou crie um cartão-resposta avulso.</p>' : `
+          ${customExams.length === 0 ? '<p class="text-xs text-slate-400">Nenhum simulado ou cartão-resposta salvo ainda.</p>' : `
             <div class="space-y-2">
               ${customExams.map((ex) => {
                 const cargoBadge = ex.roleCode === 'AGENTE_ADMINISTRATIVO'
@@ -1983,95 +2815,189 @@ const App = {
 
   startSRS(onlyPriority) { Player.openQueue('srs', SRSEngine.getDueQuestions(onlyPriority), '🔄 Revisões SRS'); },
 
-  viewImportar() {
-    const discs = getAllDisciplines(state.selectedRole || 'all');
+  // =======================================================================
+  // ABA 5: CADERNO DE ERROS
+  // =======================================================================
+  viewErros() {
+    const allQs = [
+      ...questionBankCache,
+      ...(state.trails || []).flatMap((t) => Player.getTrailQuestions(t))
+    ];
+    const uniqueById = new Map(allQs.map((q) => [String(q.id), q]));
+    const errQs = Array.from(uniqueById.values()).filter((q) => (state.errors || []).includes(q.id));
+    return `
+      <div class="space-y-4 animate-fade-in">
+        <div class="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 p-5 flex items-center justify-between">
+          <h2 class="font-black text-lg">📕 Caderno de Erros (${errQs.length})</h2>
+          <button type="button" onclick="Player.openQueue('errors', errQs, '📕 Treino de Erros')" class="px-4 py-2 rounded-xl bg-rose-600 text-white text-xs font-black" ${errQs.length ? '' : 'disabled'}>▶ Treinar Erros</button>
+        </div>
+        ${errQs.length === 0 ? '<p class="text-xs text-slate-400 text-center py-6">Nenhuma questão errada pendente no momento.</p>' : errQs.map((q) => `<div class="bg-white dark:bg-slate-900 rounded-2xl border border-rose-200 p-4 text-xs"><p class="font-bold">${escHtml(q.enunciado)}</p></div>`).join('')}
+      </div>
+    `;
+  },
+
+  // =======================================================================
+  // ABA 6: CONFIGURAÇÕES (INCLUINDO IMPORTADOR & GERENCIADOR EXCLUSIVOS ADM)
+  // =======================================================================
+  viewAjustes() {
+    const intensive = isIntensiveMode();
+    const admin = isAdminUser();
+    const discs = getAllDisciplines('all');
     if (!this.importDestDisc && discs.length) this.importDestDisc = discs[0].id;
     const draft = this.importDraft;
     const summary = this.batchSummary;
+    const customExams = state.customExams || [];
 
     return `
       <div class="space-y-5 animate-fade-in">
-        ${summary && summary.length ? `
-          <div class="bg-emerald-50 dark:bg-emerald-950/35 border border-emerald-300 dark:border-emerald-800 rounded-3xl p-4 space-y-2 text-xs">
-            <div class="flex items-center justify-between">
-              <p class="font-black text-emerald-800 dark:text-emerald-200">✅ Resumo da Importação de Questões</p>
-              <button type="button" onclick="App.batchSummary=null; App.render();" class="text-[11px] font-bold underline">Fechar</button>
-            </div>
-            <div class="space-y-1">
-              ${summary.map((s) => `<p class="font-bold">• ${escHtml(s.title)}: <strong>+${s.importedCount}</strong> importada(s) (total: ${s.totalInTrail})</p>`).join('')}
-            </div>
+        <div class="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 p-5 flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h3 class="font-black text-sm">🔥 Modo Intensivão (Reta Final até 21/02/2027)</h3>
+            <p class="text-xs text-slate-500">Eleva a meta diária (${getDailyTargetQuestions()} questões) e acelera o SRS sem apagar histórico ou marcações.</p>
           </div>
-        ` : ''}
+          <button type="button" onclick="App.toggleIntensiveMode()" class="px-4 py-2.5 rounded-xl text-xs font-black ${intensive ? 'bg-amber-500 text-slate-950' : 'bg-indigo-600 text-white'}">
+            ${intensive ? 'Ativado (Desativar)' : 'Desativado (Ativar)'}
+          </button>
+        </div>
 
-        <div class="bg-white dark:bg-slate-900 rounded-3xl border border-emerald-200 dark:border-emerald-800/70 p-5 space-y-3 shadow-sm">
-          <div class="flex flex-wrap items-center justify-between gap-2">
+        <div class="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 p-5 space-y-3">
+          <h3 class="font-black text-sm">💾 Backup JSON, Instalador PWA &amp; Sessão</h3>
+          <div class="flex flex-wrap gap-2">
+            <button type="button" onclick="PWAInstaller.promptInstall()" class="px-3.5 py-2 rounded-xl bg-indigo-600 text-white text-xs font-extrabold">📲 Instalar App</button>
+            <button type="button" onclick="App.exportBackup()" class="px-3.5 py-2 rounded-xl bg-emerald-600 text-white text-xs font-extrabold">⬇️ Exportar Backup</button>
+            ${admin ? `
+              <label class="px-3.5 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-extrabold cursor-pointer">
+                ⬆️ Restaurar Backup
+                <input name="restore-backup-file" type="file" accept=".json" class="hidden" onchange="App.importBackup(this.files[0])" />
+              </label>
+            ` : ''}
+            <button type="button" onclick="AuthUI.logout()" class="px-3.5 py-2 rounded-xl bg-rose-600 text-white text-xs font-extrabold">🔒 Sair</button>
+          </div>
+        </div>
+
+        ${admin ? `
+          <!-- PUBLICAÇÃO OFICIAL & GERENCIADOR (EXCLUSIVO ADMIN) -->
+          <div class="bg-gradient-to-r from-amber-500 to-orange-500 text-slate-950 rounded-3xl p-5 flex flex-wrap items-center justify-between gap-3">
             <div>
-              <h2 class="font-black text-base">📦 Importar Questões Objetivas em JSON (Banco / Trilhas / Lote)</h2>
-              <p class="text-xs text-slate-500">Selecione múltiplos arquivos .json ou cole um lote com <code>cargo</code>, <code>disciplinaId</code>, <code>assunto</code>, <code>dificuldade</code> e <code>trilhaNumero</code>/<code>trailId</code>.</p>
+              <h2 class="font-black text-lg">👑 Publicação Oficial Compartilhada ${state.hasUnpublishedChanges ? '• <span class="underline">Alterações Pendentes</span>' : ''}</h2>
+              <p class="text-xs font-semibold">Publica ${state.trails.length} trilha(s), ${questionBankCache.length} questão(ões), ${(state.adminFlashcardsCatalog || state.userFlashcards || []).length} flashcard(s) e ${customExams.length} simulado(s).</p>
             </div>
-            <label class="px-4 py-2.5 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black cursor-pointer shadow">
-              📂 Escolher Múltiplos .JSON
-              <input type="file" accept=".json" multiple class="hidden" onchange="App.handleBatchTrailJsonFiles(this.files, '')" />
-            </label>
+            <button type="button" onclick="CloudSync.publishGlobalCatalog()" class="px-5 py-3 rounded-2xl bg-slate-950 text-white text-xs font-black">📢 Publicar para Todos</button>
           </div>
-          <textarea id="batch-trails-json-raw" name="batch-trails-json-raw" rows="4" placeholder='[{"cargo":["ag_adm","ace"],"disciplinaId":"...","assunto":"...","dificuldade":"medio","enunciado":"...","opcoes":["A","B","C","D"],"respostaCorreta":0}]' class="w-full p-3 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-mono"></textarea>
-          <div class="flex flex-wrap items-center justify-between gap-2">
-            <label class="flex items-center gap-1.5 text-xs font-bold cursor-pointer">
-              <input id="batch-json-append" type="checkbox" checked class="accent-emerald-600" />
-              <span>Mesclar e deduplicar com questões já existentes</span>
-            </label>
-            <button type="button" onclick="App.runBatchTextareaImport()" class="px-4 py-2 rounded-xl bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 text-xs font-black">🚀 Processar JSON</button>
-          </div>
-        </div>
 
-        <div class="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 p-5 space-y-4">
-          <h2 class="font-black text-lg">📥 Importar Apostila Teórica (.docx ou texto)</h2>
-          <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
-            ${discs.length > 0 ? `
-              <select name="import-dest-disc" onchange="App.importDestDisc=this.value" class="w-full px-3 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-bold">
-                ${discs.map((d) => `<option value="${d.id}" ${this.importDestDisc === d.id ? 'selected' : ''}>${escHtml(d.short)} — ${escHtml(d.name)}</option>`).join('')}
-              </select>
-            ` : `
-              <button type="button" onclick="App.openNewDisciplineModal()" class="w-full px-3 py-2.5 rounded-xl bg-indigo-50 dark:bg-indigo-950/50 border border-indigo-200 text-indigo-700 dark:text-indigo-300 text-xs font-black">+ Criar Matéria de Destino</button>
-            `}
-            <label class="flex items-center gap-2 p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 text-xs font-bold cursor-pointer">
-              <input id="import-split-large" name="import-split-large" type="checkbox" ${this.importSplitLarge ? 'checked' : ''} onchange="App.importSplitLarge=this.checked" class="accent-indigo-600" />
-              <span>Dividir tópicos muito extensos em partes (padrão: desligado = 1 trilha por tópico)</span>
-            </label>
-          </div>
-          <div id="docx-dropzone" class="border-2 border-dashed border-indigo-300 dark:border-indigo-700 rounded-2xl p-6 text-center bg-indigo-50/40 dark:bg-indigo-950/20 cursor-pointer">
-            <input id="docx-input" name="docx-input" type="file" accept=".docx" multiple class="hidden" onchange="App.handleDocxFiles(this.files)" />
-            <p class="text-xs sm:text-sm font-black">📄 Clique ou arraste um ou mais arquivos .docx aqui</p>
-            <p class="text-[11px] text-slate-400 mt-1">Importa o conteúdo teórico limpo e preserva esquemas em texto com rolagem.</p>
-          </div>
-          <details class="rounded-2xl border border-slate-200 dark:border-slate-800 p-3">
-            <summary class="text-xs font-extrabold cursor-pointer">✍️ Ou colar texto manualmente</summary>
-            <div class="mt-3 space-y-2">
-              <textarea id="manual-theory-text" name="manual-theory-text" rows="5" class="w-full p-3 rounded-xl bg-slate-50 dark:bg-slate-800 text-xs font-mono"></textarea>
-              <button type="button" onclick="App.parseManualText()" class="px-4 py-2 rounded-xl bg-indigo-600 text-white text-xs font-extrabold">Processar Texto</button>
-            </div>
-          </details>
-        </div>
+          <!-- IMPORTADOR DE CONTEÚDO (EXCLUSIVO ADMIN) -->
+          <div class="bg-white dark:bg-slate-900 rounded-3xl border border-emerald-200 dark:border-emerald-800/70 p-5 space-y-4 shadow-sm">
+            ${summary && summary.length ? `
+              <div class="bg-emerald-50 dark:bg-emerald-950/35 border border-emerald-300 dark:border-emerald-800 rounded-2xl p-3.5 space-y-1.5 text-xs">
+                <div class="flex items-center justify-between">
+                  <p class="font-black text-emerald-800 dark:text-emerald-200">✅ Resumo da Importação</p>
+                  <button type="button" onclick="App.batchSummary=null; App.render();" class="text-[11px] font-bold underline">Fechar</button>
+                </div>
+                ${summary.map((s) => `<p class="font-bold">• ${escHtml(s.title)}: <strong>+${s.importedCount}</strong> importado(s) (total: ${s.totalInTrail})</p>`).join('')}
+              </div>
+            ` : ''}
 
-        ${draft ? `
-          <div class="bg-white dark:bg-slate-900 rounded-3xl border border-indigo-200 p-5 space-y-3">
-            <div class="flex flex-wrap justify-between items-center gap-2">
-              <p class="text-xs font-black text-emerald-600">✅ ${draft.trails.length} trilha(s) • ${draft.mappedSubtopics} unidade(s) extraídas</p>
-              <button type="button" onclick="App.commitImport()" class="px-4 py-2 rounded-xl bg-indigo-600 text-white text-xs font-black">📖 Salvar Trilhas (Teoria)</button>
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h2 class="font-black text-base">📦 Importador JSON (Questões, Flashcards &amp; Revisão Rápida)</h2>
+                <p class="text-xs text-slate-500">Limite de <strong>${MAX_QUESTIONS_PER_TRAIL} questões por trilha</strong>. Flashcards alimentam a base oficial para download pelos alunos.</p>
+              </div>
+              <label class="px-4 py-2.5 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black cursor-pointer shadow">
+                📂 Escolher Múltiplos .JSON
+                <input type="file" accept=".json" multiple class="hidden" onchange="App.handleBatchTrailJsonFiles(this.files, '')" />
+              </label>
             </div>
-            <div id="import-progress" class="hidden text-xs font-extrabold text-indigo-600"></div>
-            <div class="space-y-2 max-h-72 overflow-y-auto">
-              ${draft.trails.map((t, i) => `
-                <label class="flex items-start gap-2.5 p-3 rounded-xl bg-slate-50 dark:bg-slate-800/70 cursor-pointer">
-                  <input name="draft-trail-${i}" type="checkbox" ${t.selected ? 'checked' : ''} onchange="App.importDraft.trails[${i}].selected=this.checked" class="mt-1 accent-indigo-600" />
-                  <div class="min-w-0 text-xs">
-                    <p class="text-[10px] font-black text-indigo-600 dark:text-indigo-400">${escHtml(t.breadcrumb)}</p>
-                    <p class="font-extrabold">${escHtml(t.title)}</p>
-                    <p class="text-slate-500">${escHtml(t.subtitle)}</p>
-                  </div>
+            <textarea id="batch-trails-json-raw" name="batch-trails-json-raw" rows="4" placeholder='{"assunto":"Compreensão Textual","flashcards":[{"frente":"...","verso":"..."}],"questoesObjetivas":[...]}' class="w-full p-3 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-mono"></textarea>
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <label class="flex items-center gap-1.5 text-xs font-bold cursor-pointer">
+                <input id="batch-json-append" type="checkbox" checked class="accent-emerald-600" />
+                <span>Mesclar e deduplicar com itens já existentes</span>
+              </label>
+              <button type="button" onclick="App.runBatchTextareaImport()" class="px-4 py-2 rounded-xl bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 text-xs font-black">🚀 Processar JSON</button>
+            </div>
+
+            <div class="pt-4 border-t border-slate-200 dark:border-slate-800 space-y-3">
+              <h3 class="font-black text-base">📥 Importar Apostila Teórica (.docx ou texto)</h3>
+              <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
+                ${discs.length > 0 ? `
+                  <select name="import-dest-disc" onchange="App.importDestDisc=this.value" class="w-full px-3 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-bold">
+                    ${discs.map((d) => `<option value="${d.id}" ${this.importDestDisc === d.id ? 'selected' : ''}>${escHtml(d.short)} — ${escHtml(d.name)}</option>`).join('')}
+                  </select>
+                ` : `
+                  <button type="button" onclick="App.openNewDisciplineModal()" class="w-full px-3 py-2.5 rounded-xl bg-indigo-50 dark:bg-indigo-950/50 border border-indigo-200 text-indigo-700 dark:text-indigo-300 text-xs font-black">+ Criar Matéria de Destino</button>
+                `}
+                <input id="import-dest-assunto" value="${escHtml(this.importDestAssunto)}" oninput="App.importDestAssunto=this.value" placeholder="Assunto padrão no edital (opcional)" class="w-full px-3 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-bold" />
+                <label class="flex items-center gap-2 p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 text-xs font-bold cursor-pointer">
+                  <input id="import-split-large" name="import-split-large" type="checkbox" ${this.importSplitLarge ? 'checked' : ''} onchange="App.importSplitLarge=this.checked" class="accent-indigo-600" />
+                  <span>Dividir tópicos muito extensos em partes</span>
                 </label>
-              `).join('')}
+              </div>
+              <div id="docx-dropzone" class="border-2 border-dashed border-indigo-300 dark:border-indigo-700 rounded-2xl p-6 text-center bg-indigo-50/40 dark:bg-indigo-950/20 cursor-pointer">
+                <input id="docx-input" name="docx-input" type="file" accept=".docx" multiple class="hidden" onchange="App.handleDocxFiles(this.files)" />
+                <p class="text-xs sm:text-sm font-black">📄 Clique ou arraste um ou mais arquivos .docx aqui</p>
+                <p class="text-[11px] text-slate-400 mt-1">Importa o conteúdo teórico limpo e preserva esquemas em texto com rolagem.</p>
+              </div>
+              <details class="rounded-2xl border border-slate-200 dark:border-slate-800 p-3">
+                <summary class="text-xs font-extrabold cursor-pointer">✍️ Ou colar texto manualmente</summary>
+                <div class="mt-3 space-y-2">
+                  <textarea id="manual-theory-text" name="manual-theory-text" rows="5" class="w-full p-3 rounded-xl bg-slate-50 dark:bg-slate-800 text-xs font-mono"></textarea>
+                  <button type="button" onclick="App.parseManualText()" class="px-4 py-2 rounded-xl bg-indigo-600 text-white text-xs font-extrabold">Processar Texto</button>
+                </div>
+              </details>
             </div>
+
+            ${draft ? `
+              <div class="bg-slate-50 dark:bg-slate-800/60 rounded-2xl border border-indigo-200 p-4 space-y-3">
+                <div class="flex flex-wrap justify-between items-center gap-2">
+                  <p class="text-xs font-black text-emerald-600">✅ ${draft.trails.length} trilha(s) • ${draft.mappedSubtopics} unidade(s) extraídas</p>
+                  <button type="button" onclick="App.commitImport()" class="px-4 py-2 rounded-xl bg-indigo-600 text-white text-xs font-black">📖 Salvar Trilhas (Teoria)</button>
+                </div>
+                <div id="import-progress" class="hidden text-xs font-extrabold text-indigo-600"></div>
+                <div class="space-y-2 max-h-64 overflow-y-auto">
+                  ${draft.trails.map((t, i) => `
+                    <label class="flex items-start gap-2.5 p-3 rounded-xl bg-white dark:bg-slate-900 cursor-pointer">
+                      <input name="draft-trail-${i}" type="checkbox" ${t.selected ? 'checked' : ''} onchange="App.importDraft.trails[${i}].selected=this.checked" class="mt-1 accent-indigo-600" />
+                      <div class="min-w-0 text-xs">
+                        <p class="text-[10px] font-black text-indigo-600 dark:text-indigo-400">${escHtml(t.breadcrumb)}</p>
+                        <p class="font-extrabold">${escHtml(t.title)}</p>
+                        <p class="text-slate-500">${escHtml(t.subtitle)}</p>
+                      </div>
+                    </label>
+                  `).join('')}
+                </div>
+              </div>
+            ` : ''}
+
+            <div class="pt-4 border-t border-slate-200 dark:border-slate-800 space-y-3">
+              <div class="flex flex-wrap gap-1.5 bg-slate-100 dark:bg-slate-800 p-1 rounded-2xl w-fit">
+                <button type="button" onclick="App.mgrSubTab='json_trails'; App.render();" class="px-3 py-1.5 rounded-xl text-xs font-extrabold ${this.mgrSubTab === 'json_trails' ? 'bg-indigo-600 text-white' : 'text-slate-500'}">📦 Trilhas JSON</button>
+                <button type="button" onclick="App.mgrSubTab='json_exams'; App.render();" class="px-3 py-1.5 rounded-xl text-xs font-extrabold ${this.mgrSubTab === 'json_exams' ? 'bg-indigo-600 text-white' : 'text-slate-500'}">🏆 Importar Simulado JSON (${customExams.length})</button>
+              </div>
+              ${this.mgrSubTab === 'json_trails' ? `
+                <div class="space-y-2.5">
+                  <textarea id="mgr-trails-json" name="mgr-trails-json" rows="5" placeholder="Cole o JSON de trilhas exportado da matéria ou avulso..." class="w-full p-3 rounded-2xl bg-slate-50 dark:bg-slate-800 text-xs font-mono"></textarea>
+                  <button type="button" onclick="App.importTrailsFromJson()" class="px-4 py-2.5 rounded-xl bg-indigo-600 text-white text-xs font-black">✅ Importar / Atualizar Trilhas JSON</button>
+                </div>
+              ` : `
+                <div class="space-y-2.5">
+                  <select id="mgr-exam-cargo" name="mgr-exam-cargo" onchange="App.examImportRoleCode=this.value" class="w-full px-3 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-bold">
+                    <option value="AGENTE_ADMINISTRATIVO" ${this.examImportRoleCode === 'AGENTE_ADMINISTRATIVO' ? 'selected' : ''}>🏢 AGENTE_ADMINISTRATIVO</option>
+                    <option value="AGENTE_COMBATE_ENDEMIAS" ${this.examImportRoleCode === 'AGENTE_COMBATE_ENDEMIAS' ? 'selected' : ''}>🦟 AGENTE_COMBATE_ENDEMIAS</option>
+                  </select>
+                  <textarea id="mgr-exams-json" name="mgr-exams-json" rows="5" placeholder='{"title":"Simulado","durationMin":180,"questions":[{"disciplinaId":"","assunto":"","dificuldade":"medio","weight":2,"enunciado":"...","opcoes":["A","B","C","D"],"respostaCorreta":0,"fundamentacao":"..."}]}' class="w-full p-3 rounded-2xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-mono"></textarea>
+                  <button type="button" onclick="App.importExamFromJson()" class="px-4 py-2.5 rounded-xl bg-emerald-600 text-white text-xs font-black">🏆 Salvar Simulado JSON</button>
+                </div>
+              `}
+            </div>
+          </div>
+
+          <!-- ZONA DE PERIGO (EXCLUSIVO ADMIN) -->
+          <div class="bg-rose-50 dark:bg-rose-950/20 rounded-3xl border border-rose-200 dark:border-rose-900 p-5 flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h3 class="font-black text-sm text-rose-700 dark:text-rose-400">⚠️ Zona de Perigo</h3>
+              <p class="text-xs text-rose-600/80 dark:text-rose-300/80">Apaga trilhas, edital, flashcards, banco de questões, progresso, SRS, erros e simulados deste dispositivo e da nuvem.</p>
+            </div>
+            <button type="button" onclick="App.openWipeModal()" class="px-4 py-2.5 rounded-xl bg-rose-600 text-white text-xs font-black">🗑️ Limpar Tudo</button>
           </div>
         ` : ''}
       </div>
@@ -2079,19 +3005,30 @@ const App = {
   },
 
   runBatchTextareaImport() {
+    if (!isAdminUser()) { showToast('🔒 Acesso restrito ao Administrador.', 'error'); return; }
     try {
       const raw = (document.getElementById('batch-trails-json-raw')?.value || '').trim();
       if (!raw) throw new Error('Cole um JSON primeiro.');
       const parsed = JSON.parse(raw);
       const entries = this.extractQuestionsFromParsedPayload(parsed);
-      if (!entries.length) throw new Error('Nenhuma questão encontrada no JSON.');
       const appendMode = !!document.getElementById('batch-json-append')?.checked;
+      const totalQr = this.applyTrailExtrasFromParsed(parsed, '', appendMode);
+      const totalFc = this.importFlashcardsFromParsed(parsed, {
+        disciplineId: this.importDestDisc || state.customDisciplines?.[0]?.id || ''
+      });
       const res = this.routeAndMergeBatchPayloads(entries, '', appendMode);
-      if (!res.summary.length) throw new Error('Nenhuma questão importada.');
+
+      if (!res.summary.length && totalQr === 0 && totalFc === 0) {
+        throw new Error('Nenhum conteúdo encontrado no JSON.');
+      }
+
       this.batchSummary = res.summary;
-      persistState(true, isAdminUser());
+      persistState(true, true);
       const totalImported = res.summary.reduce((a, b) => a + b.importedCount, 0);
-      showToast(`Processado: ${totalImported} questão(ões) importada(s)!`, 'success');
+      showToast(
+        `Processado: ${totalImported} questão(ões), ${totalFc} flashcard(s) e ${totalQr} revisão(ões) rápida(s).`,
+        res.cappedCount > 0 ? 'warn' : 'success'
+      );
       this.render();
     } catch (e) {
       showToast('Erro no JSON: ' + e.message, 'error');
@@ -2107,6 +3044,7 @@ const App = {
   },
 
   async handleDocxFiles(fileList) {
+    if (!isAdminUser()) { showToast('🔒 Acesso restrito ao Administrador.', 'error'); return; }
     if (!this.importDestDisc && state.customDisciplines.length) this.importDestDisc = state.customDisciplines[0].id;
     if (!this.importDestDisc) { showToast('Crie ou selecione uma matéria de destino antes de importar.', 'warn'); return; }
     const files = Array.from(fileList || []).filter((f) => f.name.toLowerCase().endsWith('.docx'));
@@ -2118,7 +3056,7 @@ const App = {
     for (const file of files) {
       const buf = await file.arrayBuffer();
       const res = await mammoth.convertToHtml({ arrayBuffer: buf });
-      const parsed = ApostilaParser.parse(res.value || '', this.importDestDisc, this.importSplitLarge, true);
+      const parsed = ApostilaParser.parse(res.value || '', this.importDestDisc, this.importSplitLarge, true, this.importDestAssunto);
       combinedTrails.push(...parsed.trails);
       totalSubtopics += parsed.totalSubtopics;
     }
@@ -2134,14 +3072,15 @@ const App = {
   },
 
   parseManualText() {
+    if (!isAdminUser()) { showToast('🔒 Acesso restrito ao Administrador.', 'error'); return; }
     if (!this.importDestDisc && state.customDisciplines.length) this.importDestDisc = state.customDisciplines[0].id;
     if (!this.importDestDisc) { showToast('Crie ou selecione uma matéria de destino antes de processar.', 'warn'); return; }
     const txt = (document.getElementById('manual-theory-text')?.value || '').trim();
-    if (txt) { this.importDraft = ApostilaParser.parse(txt, this.importDestDisc, this.importSplitLarge, false); this.render(); }
+    if (txt) { this.importDraft = ApostilaParser.parse(txt, this.importDestDisc, this.importSplitLarge, false, this.importDestAssunto); this.render(); }
   },
 
   async commitImport() {
-    if (!this.importDraft) return;
+    if (!isAdminUser() || !this.importDraft) return;
     const chosen = this.importDraft.trails.filter((t) => t.selected);
     const progEl = document.getElementById('import-progress');
     if (progEl) progEl.classList.remove('hidden');
@@ -2150,16 +3089,18 @@ const App = {
       const t = { ...chosen[i] }; delete t.selected;
       if (progEl) progEl.textContent = `⏳ Salvando trilha ${i + 1} de ${chosen.length}: ${t.title}...`;
       t.questions = [];
+      t.quickReview = t.quickReview || [];
       state.trails.push(t);
     }
     this.importDraft = null;
-    persistState(true, isAdminUser());
+    persistState(true, true);
     showToast(`${chosen.length} trilha(s) adicionada(s)!`, 'success');
     this.selectedDiscId = this.importDestDisc;
     this.setTab('trilhas');
   },
 
   confirmDeleteTrail(trailId) {
+    if (!isAdminUser()) return;
     const t = state.trails.find((x) => x.id === trailId);
     if (!t) return;
     Modal.open(`
@@ -2180,27 +3121,28 @@ const App = {
   },
 
   deleteTrail(trailId) {
+    if (!isAdminUser()) return;
     const target = state.trails.find((t) => t.id === trailId);
-    const qIds = new Set((state.questionBank || []).filter((q) => q.trailId === trailId).map((q) => q.id));
+    const qIds = new Set();
     if (target && Array.isArray(target.questions)) {
-      target.questions.forEach((q) => qIds.add(q.id));
+      target.questions.forEach((q) => qIds.add(String(q.id)));
     }
-    state.questionBank = (state.questionBank || []).filter((q) => q.trailId !== trailId);
-    state.errors = (state.errors || []).filter((id) => !qIds.has(id));
+    state.errors = (state.errors || []).filter((id) => !qIds.has(String(id)));
     qIds.forEach((qid) => delete state.srs[qid]);
     state.trails = state.trails.filter((t) => t.id !== trailId);
     delete state.progress[trailId];
-    persistState(true, isAdminUser());
+    persistState(true, true);
     showToast('Trilha excluída.', 'info');
     if (!document.getElementById('player-overlay').classList.contains('hidden')) Player.close();
     else this.render();
   },
 
   confirmDeleteSection(trailId, secIndex) {
+    if (!isAdminUser()) return;
     const t = state.trails.find((x) => x.id === trailId);
     if (!t || !Array.isArray(t.sections)) return;
     if (t.sections.length <= 1) {
-      showToast('Esta é a única unidade da trilha. Use "🗑️ Trilha" para excluir a trilha inteira.', 'warn');
+      showToast('Esta é a única unidade da trilha. Use "🗑️ Excluir" no topo para excluir a trilha inteira.', 'warn');
       return;
     }
     const secTitle = t.sections[secIndex]?.subtitulo || `Unidade ${secIndex + 1}`;
@@ -2222,19 +3164,21 @@ const App = {
   },
 
   deleteTrailSection(trailId, secIndex) {
+    if (!isAdminUser()) return;
     const t = state.trails.find((x) => x.id === trailId);
     if (!t || !Array.isArray(t.sections) || t.sections.length <= 1) return;
     t.sections.splice(secIndex, 1);
     const totalWords = t.sections.reduce((acc, s) => acc + (s.rawText || '').split(/\s+/).length, 0);
     t.subtitle = `${t.sections.length === 1 ? '1 unidade' : t.sections.length + ' unidades'} • ~${totalWords} palavras`;
     t.readingMin = Math.min(25, Math.max(5, Math.ceil(totalWords / 170)));
-    persistState(true, isAdminUser());
+    persistState(true, true);
     showToast('Unidade removida.', 'info');
     if (!document.getElementById('player-overlay').classList.contains('hidden') && Player.mode === 'read') Player.renderRead();
     else this.render();
   },
 
   confirmDeleteAllTrailsInDisc(discId) {
+    if (!isAdminUser()) return;
     const d = getDiscipline(discId);
     const list = state.trails.filter((t) => t.disciplineId === discId);
     if (!list.length) { showToast('Não há trilhas nesta matéria.', 'warn'); return; }
@@ -2256,27 +3200,24 @@ const App = {
   },
 
   deleteAllTrailsInDisc(discId) {
+    if (!isAdminUser()) return;
     const toRemove = state.trails.filter((t) => t.disciplineId === discId);
     if (!toRemove.length) return;
-    const trailIds = new Set(toRemove.map((t) => t.id));
     const qIds = new Set();
     toRemove.forEach((t) => {
       delete state.progress[t.id];
-      (t.questions || []).forEach((q) => qIds.add(q.id));
+      (t.questions || []).forEach((q) => qIds.add(String(q.id)));
     });
-    (state.questionBank || []).forEach((q) => {
-      if (trailIds.has(q.trailId)) qIds.add(q.id);
-    });
-    state.questionBank = (state.questionBank || []).filter((q) => !trailIds.has(q.trailId));
-    state.errors = (state.errors || []).filter((id) => !qIds.has(id));
+    state.errors = (state.errors || []).filter((id) => !qIds.has(String(id)));
     qIds.forEach((qid) => delete state.srs[qid]);
     state.trails = state.trails.filter((t) => t.disciplineId !== discId);
-    persistState(true, isAdminUser());
+    persistState(true, true);
     showToast(`${toRemove.length} trilha(s) removida(s).`, 'info');
     this.render();
   },
 
   confirmDeleteDiscipline(discId) {
+    if (!isAdminUser()) return;
     const d = getDiscipline(discId);
     Modal.open(`
       <div class="space-y-4">
@@ -2296,11 +3237,12 @@ const App = {
   },
 
   deleteCustomDiscipline(id) {
+    if (!isAdminUser()) return;
     this.deleteAllTrailsInDisc(id);
-    state.questionBank = (state.questionBank || []).filter((q) => (q.disciplinaId || q.disciplineId) !== id);
     state.customDisciplines = (state.customDisciplines || []).filter((d) => d.id !== id);
+    state.edital = (state.edital || []).filter((e) => e.disciplineId !== id);
     if (this.selectedDiscId === id) this.selectedDiscId = null;
-    persistState(true, isAdminUser());
+    persistState(true, true);
     showToast('Matéria removida.', 'info');
     this.render();
   },
@@ -2311,7 +3253,7 @@ const App = {
     if (!list.length) { showToast('Não há trilhas nesta matéria para exportar.', 'warn'); return; }
     const slug = (d.short || discId).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '');
     const payload = {
-      discipline: { id: d.id, short: d.short, name: d.name, roles: d.roles || ['ag_adm', 'ace'] },
+      discipline: { id: d.id, short: d.short, name: d.name, roles: getDisciplineRoles(d) },
       exportedAt: new Date().toISOString(),
       totalTrails: list.length,
       trails: list
@@ -2325,46 +3267,6 @@ const App = {
     showToast(`${list.length} trilha(s) de "${d.short}" exportadas em JSON!`, 'success');
   },
 
-  viewGerenciador() {
-    if (!isAdminUser()) return '';
-    const customExams = state.customExams || [];
-    return `
-      <div class="space-y-4 animate-fade-in">
-        <div class="bg-gradient-to-r from-amber-500 to-orange-500 text-slate-950 rounded-3xl p-5 flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h2 class="font-black text-lg">👑 Publicação Oficial Compartilhada ${state.hasUnpublishedChanges ? '• <span class="underline">Alterações Pendentes</span>' : ''}</h2>
-            <p class="text-xs font-semibold">Envia suas ${state.trails.length} trilha(s), ${questionBankCache.length} questão(ões) e ${customExams.length} simulado(s).</p>
-          </div>
-          <button type="button" onclick="CloudSync.publishGlobalCatalog()" class="px-5 py-3 rounded-2xl bg-slate-950 text-white text-xs font-black">📢 Publicar para Todos</button>
-        </div>
-        <div class="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 p-5 space-y-4">
-          <div class="flex flex-wrap gap-1.5 bg-slate-100 dark:bg-slate-800 p-1 rounded-2xl w-fit">
-            <button type="button" onclick="App.mgrSubTab='json_trails'; App.render();" class="px-3 py-1.5 rounded-xl text-xs font-extrabold ${this.mgrSubTab === 'json_trails' ? 'bg-indigo-600 text-white' : 'text-slate-500'}">📦 Trilhas JSON</button>
-            <button type="button" onclick="App.mgrSubTab='json_exams'; App.render();" class="px-3 py-1.5 rounded-xl text-xs font-extrabold ${this.mgrSubTab === 'json_exams' ? 'bg-indigo-600 text-white' : 'text-slate-500'}">🏆 Importar Simulado JSON (${customExams.length})</button>
-          </div>
-          ${this.mgrSubTab === 'json_trails' ? `
-            <div class="space-y-3">
-              <textarea id="mgr-trails-json" name="mgr-trails-json" rows="7" placeholder="Cole o JSON de trilhas exportado da matéria ou avulso..." class="w-full p-3 rounded-2xl bg-slate-50 dark:bg-slate-800 text-xs font-mono"></textarea>
-              <button type="button" onclick="App.importTrailsFromJson()" class="px-4 py-2.5 rounded-xl bg-indigo-600 text-white text-xs font-black">✅ Importar / Atualizar Trilhas JSON</button>
-            </div>
-          ` : `
-            <div class="space-y-3">
-              <div>
-                <label for="mgr-exam-cargo" class="block text-xs font-black mb-1">Cargo Vinculado ao Simulado:</label>
-                <select id="mgr-exam-cargo" name="mgr-exam-cargo" onchange="App.examImportRoleCode=this.value" class="w-full px-3 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-bold">
-                  <option value="AGENTE_ADMINISTRATIVO" ${this.examImportRoleCode === 'AGENTE_ADMINISTRATIVO' ? 'selected' : ''}>🏢 AGENTE_ADMINISTRATIVO</option>
-                  <option value="AGENTE_COMBATE_ENDEMIAS" ${this.examImportRoleCode === 'AGENTE_COMBATE_ENDEMIAS' ? 'selected' : ''}>🦟 AGENTE_COMBATE_ENDEMIAS</option>
-                </select>
-              </div>
-              <textarea id="mgr-exams-json" name="mgr-exams-json" rows="7" placeholder='{"title":"Simulado","durationMin":180,"questions":[{"disciplinaId":"","assunto":"","dificuldade":"medio","weight":2,"enunciado":"...","opcoes":["A","B","C","D"],"respostaCorreta":0,"fundamentacao":"..."}]}' class="w-full p-3 rounded-2xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-mono"></textarea>
-              <button type="button" onclick="App.importExamFromJson()" class="px-4 py-2.5 rounded-xl bg-emerald-600 text-white text-xs font-black">🏆 Salvar Simulado JSON</button>
-            </div>
-          `}
-        </div>
-      </div>
-    `;
-  },
-
   importTrailsFromJson() {
     if (!isAdminUser()) return;
     try {
@@ -2373,9 +3275,15 @@ const App = {
       list.forEach((item) => {
         if (!item.title || !Array.isArray(item.sections)) throw new Error('JSON inválido para trilha.');
         const destId = item.disciplineId || this.importDestDisc || state.customDisciplines?.[0]?.id || '';
+        const trailId = item.id || uid('tr_json');
+        const assunto = item.assunto || item.title;
+        const normQs = Array.isArray(item.questions)
+          ? this.normalizeQuestionList(item.questions, { trailTitle: item.title, disciplineId: destId, trailId, assunto }).slice(0, MAX_QUESTIONS_PER_TRAIL)
+          : [];
         const cleanTrail = {
-          id: item.id || uid('tr_json'),
+          id: trailId,
           disciplineId: destId,
+          assunto,
           order: item.order || state.trails.length + 1,
           breadcrumb: item.breadcrumb || 'MÓDULO IMPORTADO',
           title: item.title,
@@ -2384,9 +3292,9 @@ const App = {
           origemIa: false,
           isHighPriority: !!item.isHighPriority,
           sections: item.sections,
-          questions: Array.isArray(item.questions) ? this.normalizeQuestionList(item.questions, { trailTitle: item.title, disciplineId: destId }) : []
+          questions: normQs,
+          quickReview: ApostilaParser.normalizeQuickReview(item.quickReview || item.revisaoRapida || [])
         };
-        if (cleanTrail.questions.length) this.upsertBankQuestions(cleanTrail.questions);
         const idx = state.trails.findIndex((x) => x.id === cleanTrail.id);
         if (idx >= 0) state.trails[idx] = cleanTrail;
         else state.trails.push(cleanTrail);
@@ -2466,72 +3374,96 @@ const App = {
   },
 
   openNewDisciplineModal() {
+    if (!isAdminUser()) { showToast('🔒 Acesso restrito ao Administrador.', 'error'); return; }
     Modal.open(`
       <div class="space-y-3">
         <h3 class="font-black text-base">➕ Nova Matéria</h3>
         <input id="nd-short" name="nd-short" placeholder="Nome curto" class="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 text-xs font-bold" />
         <input id="nd-name" name="nd-name" placeholder="Descrição" class="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 text-xs" />
+        <div class="flex gap-3 text-xs font-bold pt-1">
+          <label class="flex items-center gap-1.5"><input id="nd-role-adm" type="checkbox" checked class="accent-indigo-600" /> Ag. Administrativo (AG)</label>
+          <label class="flex items-center gap-1.5"><input id="nd-role-ace" type="checkbox" checked class="accent-indigo-600" /> ACE</label>
+        </div>
         <button type="button" onclick="App.saveNewDiscipline()" class="w-full py-2.5 rounded-xl bg-indigo-600 text-white text-xs font-extrabold">Salvar</button>
       </div>
     `);
   },
+
   saveNewDiscipline() {
+    if (!isAdminUser()) return;
     const short = (document.getElementById('nd-short')?.value || '').trim();
     if (!short) return;
+    const roles = [];
+    if (document.getElementById('nd-role-adm')?.checked) roles.push('ag_adm');
+    if (document.getElementById('nd-role-ace')?.checked) roles.push('ace');
     const id = uid('disc');
-    state.customDisciplines.push({ id, short, name: document.getElementById('nd-name')?.value || short, icon: '📘', roles: ['ag_adm', 'ace'] });
-    this.importDestDisc = id; persistState(true, isAdminUser()); Modal.close(); this.render();
+    state.customDisciplines.push({
+      id,
+      short,
+      name: (document.getElementById('nd-name')?.value || '').trim() || short,
+      icon: '📘',
+      roles: roles.length ? roles : ['ag_adm', 'ace']
+    });
+    this.importDestDisc = id;
+    persistState(true, true);
+    Modal.close();
+    this.render();
   },
 
-  viewErros() {
-    const errQs = questionBankCache.filter((q) => (state.errors || []).includes(q.id));
-    return `
-      <div class="space-y-4 animate-fade-in">
-        <div class="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 p-5 flex items-center justify-between">
-          <h2 class="font-black text-lg">📕 Caderno de Erros (${errQs.length})</h2>
-          <button type="button" onclick="Player.openQueue('errors', questionBankCache.filter(q => state.errors.includes(q.id)), '📕 Treino de Erros')" class="px-4 py-2 rounded-xl bg-rose-600 text-white text-xs font-black" ${errQs.length ? '' : 'disabled'}>▶ Treinar Erros</button>
+  openEditDisciplineModal(discId) {
+    if (!isAdminUser()) { showToast('🔒 Acesso restrito ao Administrador.', 'error'); return; }
+    const d = getDiscipline(discId);
+    if (!d || !d.id) return;
+    const roles = getDisciplineRoles(d);
+    Modal.open(`
+      <div class="space-y-3">
+        <h3 class="font-black text-base">✏️ Editar Disciplina &amp; Cargo</h3>
+        <div>
+          <label class="text-[10px] font-black uppercase text-slate-400 block mb-1">Nome Curto</label>
+          <input id="ed-short" value="${escHtml(d.short)}" class="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 text-xs font-bold" />
         </div>
-        ${errQs.map((q) => `<div class="bg-white dark:bg-slate-900 rounded-2xl border border-rose-200 p-4 text-xs"><p class="font-bold">${escHtml(q.enunciado)}</p></div>`).join('')}
+        <div>
+          <label class="text-[10px] font-black uppercase text-slate-400 block mb-1">Descrição</label>
+          <input id="ed-name" value="${escHtml(d.name)}" class="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 text-xs" />
+        </div>
+        <div>
+          <label class="text-[10px] font-black uppercase text-slate-400 block mb-1">Cargos Vinculados</label>
+          <div class="flex gap-3 text-xs font-bold pt-1">
+            <label class="flex items-center gap-1.5"><input id="ed-role-adm" type="checkbox" ${roles.includes('ag_adm') ? 'checked' : ''} class="accent-indigo-600" /> Ag. Administrativo (AG)</label>
+            <label class="flex items-center gap-1.5"><input id="ed-role-ace" type="checkbox" ${roles.includes('ace') ? 'checked' : ''} class="accent-indigo-600" /> ACE</label>
+          </div>
+        </div>
+        <button type="button" onclick="App.saveEditedDiscipline('${d.id}')" class="w-full py-2.5 rounded-xl bg-indigo-600 text-white text-xs font-black">Salvar Alterações</button>
       </div>
-    `;
+    `);
   },
 
-  viewAjustes() {
-    const intensive = isIntensiveMode();
-    return `
-      <div class="space-y-4 animate-fade-in">
-        <div class="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 p-5 flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h3 class="font-black text-sm">🔥 Modo Intensivão (Reta Final até 21/02/2027)</h3>
-            <p class="text-xs text-slate-500">Eleva a meta diária (${getDailyTargetQuestions()} questões) e acelera o SRS sem apagar histórico ou marcações.</p>
-          </div>
-          <button type="button" onclick="App.toggleIntensiveMode()" class="px-4 py-2.5 rounded-xl text-xs font-black ${intensive ? 'bg-amber-500 text-slate-950' : 'bg-indigo-600 text-white'}">
-            ${intensive ? 'Ativado (Desativar)' : 'Desativado (Ativar)'}
-          </button>
-        </div>
+  saveEditedDiscipline(discId) {
+    if (!isAdminUser()) return;
+    const target = (state.customDisciplines || []).find((x) => x.id === discId);
+    if (!target) return;
+    const short = (document.getElementById('ed-short')?.value || '').trim();
+    if (!short) { showToast('Informe o nome curto da disciplina.', 'warn'); return; }
+    const roles = [];
+    if (document.getElementById('ed-role-adm')?.checked) roles.push('ag_adm');
+    if (document.getElementById('ed-role-ace')?.checked) roles.push('ace');
+    const cleanRoles = roles.length ? roles : ['ag_adm', 'ace'];
 
-        <div class="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 p-5 space-y-3">
-          <h3 class="font-black text-sm">💾 Backup JSON, Instalador PWA &amp; Sessão</h3>
-          <div class="flex flex-wrap gap-2">
-            <button type="button" onclick="PWAInstaller.promptInstall()" class="px-3.5 py-2 rounded-xl bg-indigo-600 text-white text-xs font-extrabold">📲 Instalar App</button>
-            <button type="button" onclick="App.exportBackup()" class="px-3.5 py-2 rounded-xl bg-emerald-600 text-white text-xs font-extrabold">⬇️ Exportar Backup</button>
-            <label class="px-3.5 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-extrabold cursor-pointer">
-              ⬆️ Restaurar Backup
-              <input name="restore-backup-file" type="file" accept=".json" class="hidden" onchange="App.importBackup(this.files[0])" />
-            </label>
-            <button type="button" onclick="AuthUI.logout()" class="px-3.5 py-2 rounded-xl bg-rose-600 text-white text-xs font-extrabold">🔒 Sair</button>
-          </div>
-        </div>
+    target.short = short;
+    target.name = (document.getElementById('ed-name')?.value || '').trim() || short;
+    target.roles = cleanRoles;
 
-        <div class="bg-rose-50 dark:bg-rose-950/20 rounded-3xl border border-rose-200 dark:border-rose-900 p-5 flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h3 class="font-black text-sm text-rose-700 dark:text-rose-400">⚠️ Zona de Perigo</h3>
-            <p class="text-xs text-rose-600/80 dark:text-rose-300/80">Apaga trilhas, banco de questões, progresso, SRS, erros e simulados deste dispositivo e da nuvem.</p>
-          </div>
-          <button type="button" onclick="App.openWipeModal()" class="px-4 py-2.5 rounded-xl bg-rose-600 text-white text-xs font-black">🗑️ Limpar Tudo</button>
-        </div>
-      </div>
-    `;
+    (state.edital || []).forEach((ed) => {
+      if (ed.disciplineId === discId) ed.cargo = cleanRoles;
+    });
+    (state.questionBank || []).forEach((q) => {
+      if ((q.disciplinaId || q.disciplineId) === discId) q.cargo = cleanRoles;
+    });
+
+    persistState(true, true);
+    Modal.close();
+    showToast('Disciplina e vinculação de cargo atualizadas!', 'success');
+    this.render();
   },
 
   saveFirebaseJsonFromGate() {
@@ -2554,13 +3486,16 @@ const App = {
   },
 
   async importBackup(file) {
+    if (!isAdminUser()) { showToast('🔒 Acesso restrito ao Administrador.', 'error'); return; }
     if (!file) return;
     try {
       const data = JSON.parse(await file.text());
-      if (!Array.isArray(data.trails) && !Array.isArray(data.questionBank)) throw new Error('Arquivo de backup inválido.');
+      if (!Array.isArray(data.trails) && !Array.isArray(data.questionBank) && !Array.isArray(data.userFlashcards)) {
+        throw new Error('Arquivo de backup inválido.');
+      }
       state = { ...createEmptyState(), ...data };
-      persistState(true, false);
-      showToast(`Backup restaurado (${state.trails.length} trilhas, ${questionBankCache.length} questões)!`, 'success');
+      persistState(true, true);
+      showToast(`Backup restaurado (${state.trails.length} trilhas, ${(state.userFlashcards || []).length} flashcards)!`, 'success');
       this.render();
     } catch (e) {
       showToast('Erro ao restaurar backup: ' + e.message, 'error');
@@ -2568,13 +3503,14 @@ const App = {
   },
 
   openWipeModal() {
+    if (!isAdminUser()) { showToast('🔒 Acesso restrito ao Administrador.', 'error'); return; }
     Modal.open(`
       <div class="space-y-4">
         <div class="flex items-center justify-between">
           <h3 class="font-black text-lg text-rose-600">🗑️ Limpar Tudo</h3>
           <button type="button" onclick="Modal.close()" class="text-slate-400 font-bold">✕</button>
         </div>
-        <p class="text-xs text-slate-500">Esta ação apaga trilhas, banco de questões, progresso, SRS, erros e simulados no dispositivo e na nuvem. Digite <strong>ZERAR</strong> para confirmar:</p>
+        <p class="text-xs text-slate-500">Esta ação apaga trilhas, edital, flashcards, banco de questões, progresso, SRS, erros e simulados no dispositivo e na nuvem. Digite <strong>ZERAR</strong> para confirmar:</p>
         <input id="wipe-confirm-input" name="wipe-confirm-input" placeholder="Digite ZERAR" class="w-full px-3 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-rose-300 text-xs font-black uppercase" />
         <div class="flex gap-2">
           <button type="button" onclick="App.executeWipe()" class="flex-1 py-2.5 rounded-xl bg-rose-600 text-white text-xs font-black">Confirmar Limpeza</button>
@@ -2585,6 +3521,7 @@ const App = {
   },
 
   async executeWipe() {
+    if (!isAdminUser()) return;
     if ((document.getElementById('wipe-confirm-input')?.value || '').trim().toUpperCase() !== 'ZERAR') {
       showToast('Digite ZERAR exatamente para confirmar.', 'warn');
       return;
@@ -2596,6 +3533,7 @@ const App = {
     if (CloudSync.isSignedIn()) await CloudSync.wipeCloud();
     Modal.close();
     this.selectedDiscId = null;
+    this.fcSelectedDiscId = null;
     showToast('Dados zerados com sucesso!', 'success');
     this.render();
   }
