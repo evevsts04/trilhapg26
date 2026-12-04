@@ -380,9 +380,35 @@ const ApostilaParser = {
     // CASO 3: Tabela Multi-linhas MxN (Quadro Comparativo com células estruturadas)
     const headRow = grid[0];
     const bodyRows = grid.slice(1);
+    const colGroup = this.buildSmartColGroup(grid);
     const thead = `<thead><tr>${headRow.map((cellLines) => `<th>${escHtml(cellLines.join(' '))}</th>`).join('')}</tr></thead>`;
-    const tbody = `<tbody>${bodyRows.map((row) => `<tr>${row.map((cellLines) => `<td>${this.formatRichLines(cellLines)}</td>`).join('')}</tr>`).join('')}</tbody>`;
-    return `<div class="ibam-ansi-table-wrap"><table class="ibam-ansi-table">${thead}${tbody}</table></div>`;
+    const tbody = `<tbody>${bodyRows.map((row) => `<tr>${row.map((cellLines, ci) => {
+      const isFirstCol = ci === 0 && headRow.length >= 2;
+      const content = this.formatRichLines(cellLines);
+      return `<td${isFirstCol ? ' class="font-bold text-slate-900 dark:text-slate-100"' : ''}>${content}</td>`;
+    }).join('')}</tr>`).join('')}</tbody>`;
+    return `<div class="ibam-ansi-table-wrap"><table class="ibam-ansi-table">${colGroup}${thead}${tbody}</table></div>`;
+  },
+
+  // Calcula larguras proporcionais das colunas pelo tamanho médio do conteúdo
+  buildSmartColGroup(grid) {
+    if (!Array.isArray(grid) || !grid.length || !grid[0].length) return '';
+    const numCols = grid[0].length;
+    if (numCols < 2) return '';
+    const weights = Array.from({ length: numCols }, (_, ci) => {
+      let maxLen = 8;
+      grid.forEach((row) => {
+        const txt = Array.isArray(row[ci]) ? row[ci].join(' ') : String(row[ci] || '');
+        if (txt.length > maxLen) maxLen = txt.length;
+      });
+      return Math.min(260, Math.max(18, Math.sqrt(maxLen) * 10));
+    });
+    const sum = weights.reduce((a, b) => a + b, 0) || 1;
+    const colsHtml = weights.map((w) => {
+      const pct = Math.max(14, Math.min(58, Math.round((w / sum) * 100)));
+      return `<col style="width:${pct}%;">`;
+    }).join('');
+    return `<colgroup>${colsHtml}</colgroup>`;
   },
 
   // Converte tabelas desenhadas em texto puro com pipes | col1 | col2 |
@@ -410,9 +436,10 @@ const ApostilaParser = {
       if (colCount >= 2 && parsedRows.every((r) => r.length === colCount)) {
         const headRow = parsedRows[0];
         const bodyRows = parsedRows.slice(1);
+        const colGroup = this.buildSmartColGroup(parsedRows.map((r) => r.map((c) => [c])));
         const thead = `<thead><tr>${headRow.map((h) => `<th>${escHtml(h)}</th>`).join('')}</tr></thead>`;
-        const tbody = `<tbody>${bodyRows.map((r) => `<tr>${r.map((c) => `<td>${this.formatRichLines([c])}</td>`).join('')}</tr>`).join('')}</tbody>`;
-        return `<div class="ibam-ansi-table-wrap"><table class="ibam-ansi-table">${thead}${tbody}</table></div>`;
+        const tbody = `<tbody>${bodyRows.map((r) => `<tr>${r.map((c, ci) => `<td${ci === 0 ? ' class="font-bold text-slate-900 dark:text-slate-100"' : ''}>${this.formatRichLines([c])}</td>`).join('')}</tr>`).join('')}</tbody>`;
+        return `<div class="ibam-ansi-table-wrap"><table class="ibam-ansi-table">${colGroup}${thead}${tbody}</table></div>`;
       }
     }
     return null;
