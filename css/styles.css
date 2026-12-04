@@ -1,5 +1,5 @@
 /* =========================================================================
-TRILHAPG — ESTILOS CUSTOMIZADOS, TABELAS ANSI, LEI SECA & DIAGRAMAS
+TRILHAPG — ESTILOS CUSTOMIZADOS, LEI SECA, TABELAS WORD & ESQUEMAS VISUAIS
 ========================================================================= */
 
 {
@@ -29,7 +29,7 @@ mark.hl-blue   { background-color: rgba(147, 197, 253, 0.55); }
 mark.hl-purple { background-color: rgba(216, 180, 254, 0.55); }
 
 /* =========================================================================
-HIERARQUIA DE LEI SECA (ARTIGOS, PARÁGRAFOS, INCISOS E ALÍNEAS)
+TIPOGRAFIA DE LEITURA E HIERARQUIA DE LEI SECA
 ========================================================================= */
 .theory-text p {
 margin-bottom: 0.65rem;
@@ -38,16 +38,16 @@ hyphens: auto;
 }
 
 .law-caput {
-margin-top: 0.9rem;
-margin-bottom: 0.55rem;
-padding: 0.65rem 0.9rem;
+margin-top: 0.75rem;
+margin-bottom: 0.5rem;
+padding: 0.6rem 0.85rem;
 border-left: 3.5px solid #4f46e5;
-background-color: rgba(79, 70, 229, 0.05);
+background-color: rgba(79, 70, 229, 0.06);
 border-radius: 0 0.75rem 0.75rem 0;
 text-align: justify;
 }
 .dark .law-caput {
-background-color: rgba(99, 102, 241, 0.1);
+background-color: rgba(99, 102, 241, 0.12);
 border-left-color: #818cf8;
 }
 
@@ -60,10 +60,10 @@ color: #a5b4fc;
 }
 
 .law-paragrafo {
-margin-left: 1.15rem;
+margin-left: 1.1rem;
 margin-bottom: 0.45rem;
 padding-left: 0.7rem;
-border-left: 2px solid rgba(148, 163, 184, 0.55);
+border-left: 2px solid rgba(148, 163, 184, 0.6);
 text-align: justify;
 }
 
@@ -76,8 +76,8 @@ color: #5eead4;
 }
 
 .law-inciso {
-margin-left: 2.1rem;
-margin-bottom: 0.4rem;
+margin-left: 2rem;
+margin-bottom: 0.35rem;
 text-align: justify;
 }
 
@@ -90,8 +90,8 @@ color: #e2e8f0;
 }
 
 .law-alinea {
-margin-left: 3.1rem;
-margin-bottom: 0.35rem;
+margin-left: 3rem;
+margin-bottom: 0.3rem;
 text-align: justify;
 }
 
@@ -104,8 +104,232 @@ color: #cbd5e1;
 }
 
 /* =========================================================================
-DIAGRAMAS ASCII / ANSI ALINHADOS (SEM LIGADURAS E COM ROLAGEM)
+CAIXAS SEMÂNTICAS EXTRAÍDAS DAS APOSTILAS (.DOCX)
 ========================================================================= */
+.ibam-box {
+margin: 0.95rem 0;
+padding: 0.95rem 1.1rem;
+border-radius: 1rem;
+border: 1px solid #cbd5e1;
+background-color: rgba(248, 250, 252, 0.9);
+}
+.dark .ibam-box {
+border-color: #334155;
+background-color: rgba(30, 41, 59, 0.6);
+}
+
+.ibam-box-header {
+font-size: 0.76rem;
+font-weight: 900;
+text-transform: uppercase;
+letter-spacing: 0.03em;
+margin-bottom: 0.55rem;
+padding-bottom: 0.45rem;
+border-bottom: 1px solid rgba(148, 163, 184, 0.3);
+}
+
+/* Termômetro / Raio-X da Banca IBAM */
+.ibam-box-therm {
+border-left: 4px solid #f59e0b;
+background-color: rgba(254, 243, 199, 0.45);
+border-color: rgba(245, 158, 11, 0.4);
+}
+.dark .ibam-box-therm {
+background-color: rgba(120, 53, 15, 0.22);
+border-color: rgba(245, 158, 11, 0.35);
+}
+.ibam-box-therm .ibam-box-header {
+color: #b45309;
+}
+.dark .ibam-box-therm .ibam-box-header {
+color: #fbbf24;
+}
+
+/* Caixa de Texto da Lei Seca / Base Normativa */
+.ibam-box-law {
+border-left: 4px solid #4f46e5;
+background-color: rgba(238, 242, 255, 0.55);
+border-color: rgba(99, 102, 241, 0.35);
+}
+.dark .ibam-box-law {
+background-color: rgba(49, 46, 129, 0.25);
+border-color: rgba(99, 102, 241, 0.4);
+}
+.ibam-box-law .ibam-box-header {
+color: #3730a3;
+}
+.dark .ibam-box-law .ibam-box-header {
+color: #a5b4fc;
+}
+
+/* Caixa de Exemplo Comentado / Questão Estilo IBAM */
+.ibam-box-exam {
+border-left: 4px solid #0284c7;
+background-color: rgba(240, 249, 255, 0.65);
+border-color: rgba(14, 165, 233, 0.35);
+}
+.dark .ibam-box-exam {
+background-color: rgba(12, 74, 110, 0.25);
+border-color: rgba(14, 165, 233, 0.35);
+}
+.ibam-box-exam .ibam-box-header {
+color: #0369a1;
+}
+.dark .ibam-box-exam .ibam-box-header {
+color: #38bdf8;
+}
+
+.ibam-q-opt-line {
+padding: 0.35rem 0.7rem;
+margin-bottom: 0.35rem;
+border-radius: 0.6rem;
+background-color: rgba(255, 255, 255, 0.75);
+border: 1px solid rgba(203, 213, 225, 0.7);
+text-align: left !important;
+}
+.dark .ibam-q-opt-line {
+background-color: rgba(15, 23, 42, 0.55);
+border-color: rgba(51, 65, 85, 0.8);
+}
+
+.ibam-q-gab-line {
+margin-top: 0.65rem;
+padding: 0.65rem 0.85rem;
+border-radius: 0.75rem;
+background-color: rgba(16, 185, 129, 0.14);
+border: 1px solid rgba(16, 185, 129, 0.4);
+color: #065f46;
+text-align: left !important;
+}
+.dark .ibam-q-gab-line {
+background-color: rgba(6, 78, 59, 0.35);
+color: #a7f3d0;
+}
+
+/* Esquemas Visuais em Colunas (1xN) */
+.ibam-flow-grid {
+display: grid;
+grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+gap: 0.75rem;
+margin: 0.95rem 0;
+}
+
+.ibam-flow-card {
+padding: 0.8rem 0.95rem;
+border-radius: 0.9rem;
+background-color: rgba(248, 250, 252, 0.95);
+border: 1px solid #cbd5e1;
+border-top: 3px solid #4f46e5;
+text-align: left;
+}
+.dark .ibam-flow-card {
+background-color: rgba(30, 41, 59, 0.7);
+border-color: #334155;
+border-top-color: #818cf8;
+}
+
+.ibam-flow-card-title {
+font-size: 0.75rem;
+font-weight: 900;
+color: #3730a3;
+margin-bottom: 0.45rem;
+text-transform: uppercase;
+}
+.dark .ibam-flow-card-title {
+color: #a5b4fc;
+}
+
+.ibam-flow-card p {
+font-size: 0.8rem;
+line-height: 1.45;
+margin-bottom: 0.35rem;
+text-align: left !important;
+}
+
+/* Tabelas Comparativas (MxN) */
+.ibam-ansi-table-wrap {
+overflow-x: auto;
+margin: 0.95rem 0;
+border-radius: 0.9rem;
+border: 1px solid #cbd5e1;
+box-shadow: 0 1px 2px rgba(15, 23, 42, 0.05);
+}
+.dark .ibam-ansi-table-wrap {
+border-color: #334155;
+}
+
+.ibam-ansi-table {
+width: 100%;
+border-collapse: collapse;
+font-size: 0.82rem;
+line-height: 1.48;
+}
+
+.ibam-ansi-table th {
+background-color: #eef2ff;
+color: #1e1b4b;
+font-weight: 900;
+text-align: left;
+padding: 0.65rem 0.8rem;
+border: 1px solid #cbd5e1;
+}
+.dark .ibam-ansi-table th {
+background-color: rgba(49, 46, 129, 0.6);
+color: #e0e7ff;
+border-color: #334155;
+}
+
+.ibam-ansi-table td {
+padding: 0.6rem 0.8rem;
+vertical-align: top;
+border: 1px solid #e2e8f0;
+text-align: left !important;
+}
+.dark .ibam-ansi-table td {
+border-color: #334155;
+}
+
+.ibam-ansi-table td p {
+margin-bottom: 0.35rem;
+text-align: left !important;
+}
+.ibam-ansi-table td p:last-child {
+margin-bottom: 0;
+}
+
+.ibam-ansi-table tbody tr:nth-child(even) {
+background-color: rgba(248, 250, 252, 0.85);
+}
+.dark .ibam-ansi-table tbody tr:nth-child(even) {
+background-color: rgba(30, 41, 59, 0.45);
+}
+
+/* Checklists e Pegadinhas */
+.ibam-checklist-item {
+display: flex;
+align-items: flex-start;
+gap: 0.5rem;
+padding: 0.45rem 0.75rem;
+margin-bottom: 0.4rem;
+border-radius: 0.7rem;
+background-color: rgba(16, 185, 129, 0.07);
+border: 1px solid rgba(16, 185, 129, 0.25);
+text-align: left !important;
+}
+
+.ibam-pegadinha-item {
+padding: 0.6rem 0.85rem;
+margin-bottom: 0.55rem;
+border-radius: 0.75rem;
+border-left: 3.5px solid #e11d48;
+background-color: rgba(255, 228, 230, 0.45);
+text-align: left !important;
+}
+.dark .ibam-pegadinha-item {
+background-color: rgba(136, 19, 55, 0.22);
+}
+
+/* Diagramas ASCII / ANSI monoespaçados */
 pre.ibam-ascii-diagram {
 font-family: "Cascadia Code", "JetBrains Mono", "Fira Code", Consolas, "Courier New", monospace;
 font-variant-ligatures: none;
@@ -123,89 +347,6 @@ border-radius: 0.95rem;
 background-color: #0f172a;
 color: #e2e8f0;
 border: 1px solid #334155;
-box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.25);
-}
-
-/* Tabelas geradas a partir de grades ANSI/ASCII */
-.ibam-ansi-table-wrap {
-overflow-x: auto;
-margin: 0.9rem 0;
-border-radius: 0.9rem;
-border: 1px solid #cbd5e1;
-box-shadow: 0 1px 2px rgba(15, 23, 42, 0.05);
-}
-.dark .ibam-ansi-table-wrap {
-border-color: #334155;
-}
-
-.ibam-ansi-table {
-width: 100%;
-border-collapse: collapse;
-font-size: 0.8rem;
-line-height: 1.45;
-}
-
-.ibam-ansi-table th {
-background-color: #eef2ff;
-color: #1e1b4b;
-font-weight: 900;
-text-align: left;
-padding: 0.6rem 0.75rem;
-border: 1px solid #cbd5e1;
-}
-.dark .ibam-ansi-table th {
-background-color: rgba(49, 46, 129, 0.55);
-color: #e0e7ff;
-border-color: #334155;
-}
-
-.ibam-ansi-table td {
-padding: 0.55rem 0.75rem;
-vertical-align: top;
-border: 1px solid #e2e8f0;
-}
-.dark .ibam-ansi-table td {
-border-color: #334155;
-}
-
-.ibam-ansi-table tbody tr:nth-child(even) {
-background-color: rgba(248, 250, 252, 0.85);
-}
-.dark .ibam-ansi-table tbody tr:nth-child(even) {
-background-color: rgba(30, 41, 59, 0.45);
-}
-
-/* Callouts de exemplo, listas e termômetro da banca */
-.ibam-callout-example {
-margin: 0.85rem 0;
-padding: 0.85rem 1rem;
-border-radius: 0.95rem;
-background-color: rgba(241, 245, 249, 0.85);
-border: 1px solid #cbd5e1;
-}
-.dark .ibam-callout-example {
-background-color: rgba(30, 41, 59, 0.65);
-border-color: #334155;
-}
-
-.ibam-q-opt-line {
-padding-left: 0.75rem;
-}
-
-.ibam-q-gab-line {
-margin: 0.5rem 0 0.9rem 0;
-padding: 0.65rem 0.9rem;
-border-radius: 0.85rem;
-background-color: rgba(16, 185, 129, 0.12);
-border: 1px solid rgba(16, 185, 129, 0.35);
-}
-
-.ibam-callout-therm {
-margin: 0.85rem 0;
-padding: 0.75rem 0.95rem;
-border-radius: 0.85rem;
-background-color: rgba(245, 158, 11, 0.12);
-border-left: 3.5px solid #f59e0b;
 }
 
 /* Forçar modo mobile / desktop via seletor */

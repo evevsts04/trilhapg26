@@ -167,56 +167,255 @@ const ExamExporter = {
 };
 
 // =========================================================================
-// 6. PARSER DE APOSTILA (.DOCX / TEXTO), TABELAS ANSI, LEI SECA & DIAGRAMAS
+// 6. PARSER SEMÂNTICO DE APOSTILAS (.DOCX / TEXTO), LEI SECA & QUADROS
 // =========================================================================
 const ApostilaParser = {
+  // Extrai parágrafos reais de dentro de uma célula <td> ou <th> do Word sem achatar
+  extractCellLines(cellEl) {
+    const blocks = Array.from(cellEl.querySelectorAll('p, li, h1, h2, h3, h4, div'));
+    if (blocks.length > 0) {
+      const leafBlocks = blocks.filter((b) => !b.querySelector('p, li, h1, h2, h3, h4'));
+      const lines = [];
+      leafBlocks.forEach((b) => {
+        const htmlWithBr = b.innerHTML.replace(/<br\s*\/?>/gi, '\n');
+        const tmp = document.createElement('div');
+        tmp.innerHTML = htmlWithBr;
+        String(tmp.textContent || '')
+          .replace(/\u00a0/g, ' ')
+          .split('\n')
+          .map((s) => s.trim())
+          .filter(Boolean)
+          .forEach((line) => lines.push(line));
+      });
+      if (lines.length) return lines;
+    }
+    const htmlWithBr = cellEl.innerHTML.replace(/<br\s*\/?>/gi, '\n');
+    const tmp = document.createElement('div');
+    tmp.innerHTML = htmlWithBr;
+    return String(tmp.textContent || '')
+      .replace(/\u00a0/g, ' ')
+      .split('\n')
+      .map((s) => s.trim())
+      .filter(Boolean);
+  },
+
+  // Quebra leis corridas e estrutura Artigos, Parágrafos, Incisos, Alíneas e Bullets
+  formatRichLines(linesArr) {
+    const expanded = [];
+    linesArr.forEach((rawLine) => {
+      let text = String(rawLine || '').trim();
+      if (!text) return;
+
+      // Quebra artigos, parágrafos, incisos e alíneas colados no mesmo parágrafo
+      text = text
+        .replace(/\s+(?=(?:Art\.|Artigo)\s*\d+[º°o]?(?:-[A-Z])?\b)/g, '\n')
+        .replace(/\s+(?=(?:§§?\s*\d+[º°o]?(?:-[A-Z])?|Par[áa]grafo\s+[úu]nico)\b)/gi, '\n')
+        .replace(/([;:.])\s+(?=(?:[IVXLCDM]{1,6})\s*[-–—.)]\s+)/g, '$1\n')
+        .replace(/([;:.])\s+(?=[a-z]\)\s+)/g, '$1\n')
+        .replace(/\s+(?=•\s+)/g, '\n')
+        .replace(/\s+(?=Gabarito\s+Comentado\b)/gi, '\n')
+        .replace(/\s+(?=Resolu[çc][ãa]o\s+Passo\s+a\s+Passo\b)/gi, '\n');
+
+      text.split('\n').map((s) => s.trim()).filter(Boolean).forEach((s) => expanded.push(s));
+    });
+
+    return expanded.map((seg) => {
+      // 1. Caput de Artigo
+      const mArt = seg.match(/^((?:Art\.|Artigo)\s*\d+[º°o]?(?:-[A-Z])?\.?\s*[-–—:]?\s*)(.*)$/i);
+      if (mArt) {
+        return `<p class="law-caput"><span class="law-art-label">${escHtml(mArt[1])}</span>${escHtml(mArt[2])}</p>`;
+      }
+
+      // 2. Parágrafo (§ 1º, Parágrafo único)
+      const mPar = seg.match(/^((?:§§?\s*\d+[º°o]?(?:-[A-Z])?|Par[áa]grafo\s+[úu]nico)\.?\s*[-–—:]?\s*)(.*)$/i);
+      if (mPar) {
+        return `<p class="law-paragrafo"><span class="law-par-label">${escHtml(mPar[1])}</span>${escHtml(mPar[2])}</p>`;
+      }
+
+      // 3. Inciso Romano (I -, II -, IV -)
+      const mInc = seg.match(/^([IVXLCDM]{1,6}\s*[-–—.)]\s+)(.*)$/);
+      if (mInc) {
+        return `<p class="law-inciso"><span class="law-inc-label">${escHtml(mInc[1])}</span>${escHtml(mInc[2])}</p>`;
+      }
+
+      // 4. Alínea (a), b), c))
+      const mAli = seg.match(/^([a-z]\)\s+)(.*)$/);
+      if (mAli) {
+        return `<p class="law-alinea"><span class="law-ali-label">${escHtml(mAli[1])}</span>${escHtml(mAli[2])}</p>`;
+      }
+
+      // 5. Checklist (☐ ...)
+      if (/^☐\s*/.test(seg)) {
+        return `<div class="ibam-checklist-item"><span class="text-emerald-600 font-black">☑️</span><span class="text-xs sm:text-sm font-semibold">${escHtml(seg.replace(/^☐\s*/, ''))}</span></div>`;
+      }
+
+      // 6. Pegadinha numerada
+      const mPeg = seg.match(/^(Pegadinha\s+\d+\s*[-–—:]\s*[^:]+:\s*)(.*)$/i);
+      if (mPeg) {
+        return `<div class="ibam-pegadinha-item text-xs sm:text-sm"><strong class="font-black text-rose-700 dark:text-rose-300">⚠️ ${escHtml(mPeg[1])}</strong><span>${escHtml(mPeg[2])}</span></div>`;
+      }
+
+      // 7. Passo / Etapa / Mito / Regra em negrito antes dos dois-pontos
+      const mBoldPrefix = seg.match(/^((?:Passo\s+\d+|Etapa\s+\d+|Mito\s+\d+|Regra\s+\d+|Exemplo\s+\d+|Trio\s+\d+|Dupla\s+\d+|Cen[áa]rio\s+[A-Z0-9]+|Alerta\s+\d+|F[óo]rmula[^:]*|Concep[çc][ãa]o[^:]*|Resumo[^:]*)\s*(?:[-–—]\s*[^:]+)?:\s*)(.*)$/i);
+      if (mBoldPrefix) {
+        return `<p class="mb-2.5"><strong class="font-extrabold text-slate-900 dark:text-white">${escHtml(mBoldPrefix[1])}</strong>${escHtml(mBoldPrefix[2])}</p>`;
+      }
+
+      // 8. Bullet (• ...)
+      if (/^•\s+/.test(seg)) {
+        return `<p class="pl-4 mb-1.5">• ${escHtml(seg.replace(/^•\s+/, ''))}</p>`;
+      }
+
+      return `<p class="mb-2.5">${escHtml(seg)}</p>`;
+    }).join('');
+  },
+
+  // Renderiza caixa de Exemplo Comentado / Questão Estilo IBAM separando Enunciado, Alternativas e Gabarito
+  renderExamBox(headerTitle, bodyLines) {
+    const joined = bodyLines.join('\n');
+    const sections = joined.split(/(?=(?:Gabarito\s+Comentado|Resolu[çc][ãa]o\s+Passo\s+a\s+Passo)\b)/i);
+    const questionPart = (sections[0] || '').trim();
+    const answerPart = sections.slice(1).join('\n').trim();
+
+    let beforeEnun = '';
+    let enunText = '';
+    let optLines = [];
+
+    const hasEnun = /\bEnunciado\s*:/i.test(questionPart);
+    if (hasEnun) {
+      const parts = questionPart.split(/\bEnunciado\s*:\s*/i);
+      beforeEnun = (parts[0] || '').trim();
+      const afterEnun = (parts[1] || '').trim();
+      const splitAlts = afterEnun.split(/\n?\s*(?=[A-E]\)\s+)/);
+      enunText = (splitAlts[0] || '').trim();
+      optLines = splitAlts.slice(1).map((s) => s.trim()).filter(Boolean);
+    } else {
+      const splitAlts = questionPart.split(/\n?\s*(?=[A-E]\)\s+)/);
+      enunText = (splitAlts[0] || '').trim();
+      optLines = splitAlts.slice(1).map((s) => s.trim()).filter(Boolean);
+    }
+
+    return `
+      <div class="ibam-box ibam-box-exam">
+        <div class="ibam-box-header">📝 ${escHtml(headerTitle)}</div>
+        <div class="space-y-2 text-xs sm:text-sm leading-relaxed">
+          ${beforeEnun ? `<div class="p-3 rounded-xl bg-white/80 dark:bg-slate-900/70 border border-slate-200/80 dark:border-slate-700">${this.formatRichLines([beforeEnun])}</div>` : ''}
+          ${enunText ? `<p class="font-bold text-slate-900 dark:text-slate-100"><span class="font-black text-sky-700 dark:text-sky-300">Enunciado:</span> ${escHtml(enunText)}</p>` : ''}
+          ${optLines.length ? `
+            <div class="pt-1">
+              ${optLines.map((op) => `<div class="ibam-q-opt-line font-semibold">${escHtml(op)}</div>`).join('')}
+            </div>
+          ` : ''}
+          ${answerPart ? `<div class="ibam-q-gab-line font-semibold">${this.formatRichLines([answerPart])}</div>` : ''}
+        </div>
+      </div>
+    `;
+  },
+
+  // Classifica e renderiza qualquer tabela vinda do Word (.docx)
   formatWordTable(tableEl) {
     const rows = Array.from(tableEl.querySelectorAll('tr'));
     if (!rows.length) return '';
-    const rowsHtml = rows.map((tr, rIdx) => {
-      const cells = Array.from(tr.querySelectorAll('th, td'));
-      const tag = rIdx === 0 ? 'th' : 'td';
-      return `<tr>${cells.map((c) => `<${tag}>${c.textContent ? escHtml(c.textContent.replace(/\s+/g, ' ').trim()) : ''}</${tag}>`).join('')}</tr>`;
-    }).join('');
-    return `<div class="ibam-ansi-table-wrap"><table class="ibam-ansi-table">${rowsHtml}</table></div>`;
-  },
 
-  // Converte tabelas desenhadas com caracteres ANSI/ASCII (┌─┬─┐, ├─┼─┤, +---+ ou | col | col |) em <table> HTML real
-  tryConvertAsciiGridToTable(linesArr) {
-    const nonEmpty = linesArr.map((l) => String(l || '').trim()).filter(Boolean);
-    if (nonEmpty.length < 3) return null;
+    const grid = rows.map((tr) =>
+      Array.from(tr.querySelectorAll('th, td')).map((cell) => this.extractCellLines(cell))
+    );
 
-    const isBorderLine = (s) => /^[┌┐└┘├┤┬┴┼─═╔╗╚╝╠╣╦╩╬+\-=\s]+$/.test(s) && /[─═\-=]{2,}/.test(s);
-    const dataRows = [];
-    let borderCount = 0;
+    // CASO 1: Tabela 1x1 (Caixa Temática: Termômetro, Lei Seca, Exemplo Comentado, Regra de Ouro)
+    if (grid.length === 1 && grid[0].length === 1) {
+      const lines = grid[0][0];
+      if (!lines.length) return '';
+      const firstLine = lines[0];
+      const restLines = lines.slice(1);
 
-    for (const line of nonEmpty) {
-      if (isBorderLine(line)) {
-        borderCount++;
-        continue;
+      if (/^EXEMPLO\s+COMENTADO\b/i.test(firstLine) || (/\bEnunciado\s*:/i.test(lines.join(' ')) && /\bA\)\s+/.test(lines.join(' ')))) {
+        return this.renderExamBox(firstLine, restLines.length ? restLines : lines);
       }
-      if (/^[│║|].*[│║|]$/.test(line)) {
-        const inner = line.slice(1, -1);
-        const cells = inner.split(/[│║|]/).map((c) => c.trim());
-        if (cells.length >= 2) {
-          dataRows.push(cells);
-        } else {
-          return null;
-        }
-      } else {
-        return null;
+
+      if (/^TERM[ÔO]METRO\s+DA\s+BANCA\b/i.test(firstLine)) {
+        return `
+          <div class="ibam-box ibam-box-therm">
+            <div class="ibam-box-header">🔥 ${escHtml(firstLine)}</div>
+            <div class="text-xs sm:text-sm leading-relaxed">${this.formatRichLines(restLines)}</div>
+          </div>
+        `;
       }
+
+      if (/^(?:TEXTO\s+DA\s+LEI|LEI\s+SECA|BASE\s+NORMATIVA|BASE\s+LEGAL|NORMAS\s+T[ÉE]CNICAS|PROCEDIMENTO\s+T[ÉE]CNICO|PROTOCOLO\s+DO\s+MINIST[ÉE]RIO)/i.test(firstLine)) {
+        return `
+          <div class="ibam-box ibam-box-law">
+            <div class="ibam-box-header">⚖️ ${escHtml(firstLine)}</div>
+            <div class="text-xs sm:text-sm leading-relaxed">${this.formatRichLines(restLines)}</div>
+          </div>
+        `;
+      }
+
+      return `
+        <div class="ibam-box">
+          <div class="ibam-box-header text-indigo-700 dark:text-indigo-300">📌 ${escHtml(firstLine)}</div>
+          <div class="text-xs sm:text-sm leading-relaxed">${this.formatRichLines(restLines)}</div>
+        </div>
+      `;
     }
 
-    if (borderCount < 2 || dataRows.length < 2) return null;
-    const colCount = dataRows[0].length;
-    if (colCount < 2 || !dataRows.every((r) => r.length === colCount)) return null;
+    // CASO 2: Tabela 1xN (Esquema Visual lado a lado:ex. Art. 4º | Art. 4º-A | Art. 4º-B)
+    if (grid.length === 1 && grid[0].length >= 2) {
+      const cols = grid[0];
+      return `
+        <div class="ibam-flow-grid">
+          ${cols.map((colLines) => {
+            const title = colLines[0] || '';
+            const body = colLines.slice(1);
+            return `
+              <div class="ibam-flow-card">
+                ${title ? `<div class="ibam-flow-card-title">${escHtml(title)}</div>` : ''}
+                <div>${this.formatRichLines(body)}</div>
+              </div>
+            `;
+          }).join('')}
+        </div>
+      `;
+    }
 
-    const headRow = dataRows[0];
-    const bodyRows = dataRows.slice(1);
-    const thead = `<thead><tr>${headRow.map((h) => `<th>${escHtml(h)}</th>`).join('')}</tr></thead>`;
-    const tbody = `<tbody>${bodyRows.map((r) => `<tr>${r.map((c) => `<td>${escHtml(c)}</td>`).join('')}</tr>`).join('')}</tbody>`;
+    // CASO 3: Tabela Multi-linhas MxN (Quadro Comparativo com células estruturadas)
+    const headRow = grid[0];
+    const bodyRows = grid.slice(1);
+    const thead = `<thead><tr>${headRow.map((cellLines) => `<th>${escHtml(cellLines.join(' '))}</th>`).join('')}</tr></thead>`;
+    const tbody = `<tbody>${bodyRows.map((row) => `<tr>${row.map((cellLines) => `<td>${this.formatRichLines(cellLines)}</td>`).join('')}</tr>`).join('')}</tbody>`;
     return `<div class="ibam-ansi-table-wrap"><table class="ibam-ansi-table">${thead}${tbody}</table></div>`;
+  },
+
+  // Converte tabelas desenhadas em texto puro com pipes | col1 | col2 |
+  tryConvertAsciiGridToTable(linesArr) {
+    const nonEmpty = linesArr.map((l) => String(l || '').trim()).filter(Boolean);
+    if (nonEmpty.length < 2) return null;
+
+    const pipeRows = nonEmpty.filter((l) => /^[│║|].*[│║|]$/.test(l));
+    if (pipeRows.length >= 2 && pipeRows.length >= nonEmpty.length - 2) {
+      const parsedRows = pipeRows.map((line) =>
+        line.slice(1, -1).split(/[│║|]/).map((c) => c.trim())
+      );
+
+      if (parsedRows.length === 1 && parsedRows[0].length === 1) {
+        const parts = parsedRows[0][0].split(/\s{2,}/).filter(Boolean);
+        return `
+          <div class="ibam-box">
+            <div class="ibam-box-header text-indigo-700 dark:text-indigo-300">📌 ${escHtml(parts[0] || 'Destaque')}</div>
+            <div class="text-xs sm:text-sm leading-relaxed">${this.formatRichLines(parts.slice(1))}</div>
+          </div>
+        `;
+      }
+
+      const colCount = parsedRows[0].length;
+      if (colCount >= 2 && parsedRows.every((r) => r.length === colCount)) {
+        const headRow = parsedRows[0];
+        const bodyRows = parsedRows.slice(1);
+        const thead = `<thead><tr>${headRow.map((h) => `<th>${escHtml(h)}</th>`).join('')}</tr></thead>`;
+        const tbody = `<tbody>${bodyRows.map((r) => `<tr>${r.map((c) => `<td>${this.formatRichLines([c])}</td>`).join('')}</tr>`).join('')}</tbody>`;
+        return `<div class="ibam-ansi-table-wrap"><table class="ibam-ansi-table">${thead}${tbody}</table></div>`;
+      }
+    }
+    return null;
   },
 
   isAsciiDiagramLine(line) {
@@ -227,11 +426,6 @@ const ApostilaParser = {
     if (/^(?:\+[-=+]{2,}\+|[-=]{5,}|_{5,})$/.test(trimmed)) return true;
     if (/^\s*\|.*\|\s*$/.test(raw)) return true;
     if (/(?:-->|<--|==>|<-+>|\|-->|\+--)/.test(raw)) return true;
-    if (/^\s*(?:v|\^|\||\/|\\|↓|↑|→|←)\s*$/i.test(trimmed)) return true;
-    if (/^\s*(?:v|\^|\||\/|\\|↓|↑)(?:\s+(?:v|\^|\||\/|\\|↓|↑))+\s*$/i.test(trimmed)) return true;
-    if (/^ESQUEMA\s+VISUAL\b/i.test(trimmed)) return true;
-    if (/^\[\s*[A-ZÁÉÍÓÚÂÊÔÃÕÇ][^\]]{2,80}\s*\]\s+\[\s*[A-ZÁÉÍÓÚÂÊÔÃÕÇ]/.test(trimmed)) return true;
-    if (/\s{4,}(?:\*\s+|\[\s*[A-ZÁÉÍÓÚÂÊÔÃÕÇ]|\d+\.\s+[A-ZÁÉÍÓÚÂÊÔÃÕÇ])/.test(raw)) return true;
     return false;
   },
 
@@ -240,17 +434,14 @@ const ApostilaParser = {
     const trimmed = raw.trim();
     if (!trimmed) return false;
     if (this.isAsciiDiagramLine(raw)) return true;
-    if (/^\s*\*\s+/.test(raw) && /\s{3,}/.test(raw)) return true;
-    if (/^\s{3,}/.test(raw) && !/^(?:\d+\.)+\s+/.test(trimmed) && !/^TRILHA\s+\d+\b/i.test(trimmed) && !/^M[ÓO]DULO\s+[IVX0-9]+\b/i.test(trimmed) && !/^Art\.\s*\d+/i.test(trimmed)) return true;
+    if (/^\s{3,}/.test(raw) && !/^(?:\d+\.)+\s+/.test(trimmed) && !/^Art\.\s*\d+/i.test(trimmed)) return true;
     return false;
   },
 
   formatAsciiDiagramBlock(linesArr) {
-    // 1. Tenta converter tabelas ANSI (com colunas | ou │) em <table> HTML estilizada
     const tableHtml = this.tryConvertAsciiGridToTable(linesArr);
     if (tableHtml) return tableHtml;
 
-    // 2. Caso seja fluxograma/árvore/caixa única, normaliza indentação comum à esquerda mantendo alinhamento interno
     const rawLines = linesArr.map((l) => String(l || '').replace(/\r/g, '').replace(/\t/g, '    '));
     const nonBlank = rawLines.filter((l) => l.trim().length > 0);
     const minIndent = nonBlank.length
@@ -260,111 +451,19 @@ const ApostilaParser = {
     return `<pre class="ibam-ascii-diagram">${escHtml(dedented.join('\n'))}</pre>`;
   },
 
-  // Quebra leis em texto corrido e estrutura Artigos, Parágrafos, Incisos e Alíneas com hierarquia
-  splitAndFormatLegalText(plainText) {
-    let text = String(plainText || '').trim();
-    if (!text) return '';
-
-    text = text
-      .replace(/\s+(?=(?:Art\.|Artigo)\s*\d+[º°o]?(?:-[A-Z])?\b)/g, '\n')
-      .replace(/\s+(?=(?:§§?\s*\d+[º°o]?(?:-[A-Z])?|Par[áa]grafo\s+[úu]nico)\b)/gi, '\n')
-      .replace(/([;:])\s+(?=(?:[IVXLCDM]{1,6})\s*[-–—.)]\s+)/g, '$1\n')
-      .replace(/([;:])\s+(?=[a-z]\)\s+)/g, '$1\n');
-
-    const segments = text.split('\n').map((s) => s.trim()).filter(Boolean);
-
-    return segments.map((seg) => {
-      const mArt = seg.match(/^((?:Art\.|Artigo)\s*\d+[º°o]?(?:-[A-Z])?\.?\s*[-–—]?\s*)(.*)$/i);
-      if (mArt) {
-        return `<p class="law-caput"><span class="law-art-label">${escHtml(mArt[1])}</span>${escHtml(mArt[2])}</p>`;
-      }
-
-      const mPar = seg.match(/^((?:§§?\s*\d+[º°o]?(?:-[A-Z])?|Par[áa]grafo\s+[úu]nico)\.?\s*[-–—]?\s*)(.*)$/i);
-      if (mPar) {
-        return `<p class="law-paragrafo"><span class="law-par-label">${escHtml(mPar[1])}</span>${escHtml(mPar[2])}</p>`;
-      }
-
-      const mInc = seg.match(/^([IVXLCDM]{1,6}\s*[-–—.)]\s+)(.*)$/);
-      if (mInc) {
-        return `<p class="law-inciso"><span class="law-inc-label">${escHtml(mInc[1])}</span>${escHtml(mInc[2])}</p>`;
-      }
-
-      const mAli = seg.match(/^([a-z]\)\s+)(.*)$/);
-      if (mAli) {
-        return `<p class="law-alinea"><span class="law-ali-label">${escHtml(mAli[1])}</span>${escHtml(mAli[2])}</p>`;
-      }
-
-      return `<p class="mb-2.5">${escHtml(seg)}</p>`;
-    }).join('');
-  },
-
-  formatExamExampleBlock(plainText) {
-    const safe = escHtml(plainText);
-
-    if (/^GABARITO\s+COMENTADO\b/i.test(plainText)) {
-      return `<div class="ibam-q-gab-line"><p class="text-xs sm:text-sm font-bold text-emerald-900 dark:text-emerald-200">${safe}</p></div>`;
-    }
-
-    const hasEnunciado = /\bEnunciado\s*:/i.test(plainText);
-    const hasAltA = /(?:^|\s)A\)\s+/i.test(plainText) && /(?:^|\s)B\)\s+/i.test(plainText);
-
-    if (hasEnunciado && hasAltA) {
-      const enunSplit = plainText.split(/\bEnunciado\s*:\s*/i);
-      const beforeEnun = (enunSplit[0] || '').trim();
-      const rest = (enunSplit[1] || '').trim();
-
-      const firstAltMatch = rest.match(/^(.*?)\s+A\)\s+([\s\S]+)$/i);
-      const enunText = firstAltMatch ? firstAltMatch[1].trim() : rest;
-      const optsRaw = firstAltMatch ? 'A) ' + firstAltMatch[2].trim() : '';
-
-      const optParts = optsRaw
-        ? optsRaw.split(/\s+(?=[A-E]\)\s+)/i).map((s) => s.trim()).filter(Boolean)
-        : [];
-
-      return `
-        <div class="ibam-callout-example space-y-2">
-          ${beforeEnun ? `<p class="text-xs sm:text-sm leading-relaxed"><strong class="font-black text-indigo-700 dark:text-indigo-300">📄 Texto-Base / Contexto:</strong> ${escHtml(beforeEnun.replace(/^Texto-Base\s*:\s*/i, ''))}</p>` : ''}
-          <p class="text-xs sm:text-sm font-bold leading-relaxed pt-1 border-t border-slate-200/80 dark:border-slate-700/80"><span class="font-black text-indigo-700 dark:text-indigo-300">❓ Enunciado:</span> ${escHtml(enunText)}</p>
-          ${optParts.length ? `
-            <div class="space-y-1.5 pt-1">
-              ${optParts.map((op) => `<div class="ibam-q-opt-line text-xs sm:text-sm">${escHtml(op)}</div>`).join('')}
-            </div>
-          ` : ''}
-        </div>
-      `;
-    }
-
-    if (hasAltA) {
-      const optParts = plainText.split(/\s+(?=[A-E]\)\s+)/i).map((s) => s.trim()).filter(Boolean);
-      return `
-        <div class="ibam-callout-example space-y-1.5">
-          ${optParts.map((op) => `<div class="ibam-q-opt-line text-xs sm:text-sm">${escHtml(op)}</div>`).join('')}
-        </div>
-      `;
-    }
-
-    return `<div class="ibam-callout-example"><p class="text-xs sm:text-sm font-black text-indigo-700 dark:text-indigo-300">${safe}</p></div>`;
-  },
-
   decorateBlockHtml(plainText, fallbackTag = 'p') {
-    if (/^(?:EXEMPLO\s+COMENTADO|GABARITO\s+COMENTADO)\b/i.test(plainText) || (/\bEnunciado\s*:/i.test(plainText) && /\s+A\)\s+/i.test(plainText))) {
-      return this.formatExamExampleBlock(plainText);
-    }
-    if (/^(?:TERM[ÔO]METRO\s+DA\s+BANCA|CHECKLIST\s+DE\s+REVIS[ÃA]O|ATEN[ÇC][ÃA]O|PEGADINHA)/i.test(plainText)) {
-      return `<div class="ibam-callout-therm"><p class="text-xs sm:text-sm font-bold">${escHtml(plainText)}</p></div>`;
-    }
     if (fallbackTag === 'li') {
       return `<p class="pl-5 mb-1.5">• ${escHtml(plainText)}</p>`;
     }
-    return this.splitAndFormatLegalText(plainText);
+    return this.formatRichLines([plainText]);
   },
 
   enhanceSavedSectionHtml(sec) {
     if (!sec) return '';
     const existing = String(sec.textoHtml || '');
-    if (/<mark\b[^>]*class="[^"]*manual-mark/i.test(existing)) {
-      return existing;
-    }
+    if (/<mark\b[^>]*class="[^"]*manual-mark/i.test(existing)) return existing;
+    if (/<div\b[^>]*class="[^"]*ibam-(?:box|flow-grid|ansi-table-wrap)/i.test(existing)) return existing;
+
     if (sec.rawText && String(sec.rawText).trim()) {
       const lines = String(sec.rawText).replace(/\r\n/g, '\n').split('\n');
       const out = [];
@@ -480,7 +579,7 @@ const ApostilaParser = {
   },
 
   extractTrilhaOrderNum(titleStr) {
-    const m = String(titleStr || '').match(/TRILHA\s+0*(\d+)/i);
+    const m = String(titleStr || '').match(/^(?:TRILHA\s+)?0*(\d+)\b/i);
     return m ? Number(m[1]) : null;
   },
 
@@ -529,12 +628,12 @@ const ApostilaParser = {
 
     const moduleRx = /^M[ÓO]DULO\s+[IVX0-9]+\b.*$/i;
     const trilhaBannerRx = /^TRILHA\s+\d+\s*[-–—:]\s*(.+)$/i;
-    const mainTopicNumRx = /^(\d+)\.\s+([A-ZÁÉÍÓÚÂÊÔÃÕÇ][^\n]{2,150})$/;
-    const subTopic2Rx = /^(\d+\.\d+)\.?\s+([^\n]{2,160})$/;
-    const subItem3Rx = /^(\d+\.\d+\.\d+(?:\.\d+)*)\.?\s+([^\n]{2,160})$/;
+    const mainTopicNumRx = /^(\d+)\.\s+([A-ZÁÉÍÓÚÂÊÔÃÕÇ][^\n]{2,180})$/;
+    const subTopic2Rx = /^(\d+\.\d+)\.?\s+([^\n]{2,180})$/;
+    const subItem3Rx = /^(\d+\.\d+\.\d+(?:\.\d+)*)\.?\s+([^\n]{2,180})$/;
     const metaLineRx = /^Perfis?\s+Alvo\s*:/i;
 
-    let currentModule = 'MÓDULO I';
+    let currentModule = 'MÓDULO TEÓRICO';
     const trailsList = [];
     let curTrail = null;
     let curSection = null;
@@ -597,7 +696,7 @@ const ApostilaParser = {
         if (subItem3Rx.test(line) || it.tag === 'h3' || it.tag === 'h4') {
           ensureSection(curTrail ? curTrail.title : 'Introdução');
           curSection.rawParts.push(line);
-          curSection.htmlParts.push(`<h4 class="font-black text-indigo-700 dark:text-indigo-300 mt-4 mb-1.5 text-[15px]">${escHtml(line)}</h4>`);
+          curSection.htmlParts.push(`<h4 class="font-black text-indigo-700 dark:text-indigo-300 mt-4 mb-2 text-[15px] border-b border-indigo-100 dark:border-indigo-900/60 pb-1">${escHtml(line)}</h4>`);
           continue;
         }
       }
@@ -634,7 +733,7 @@ const ApostilaParser = {
       } else {
         let curChunk = [], curChars = 0;
         builtSections.forEach((sec) => {
-          if (curChunk.length > 0 && (curChunk.length >= 6 || curChars + sec.rawText.length > 12000)) {
+          if (curChunk.length > 0 && (curChunk.length >= 6 || curChars + sec.rawText.length > 14000)) {
             chunks.push(curChunk); curChunk = []; curChars = 0;
           }
           curChunk.push(sec); curChars += sec.rawText.length;
@@ -649,16 +748,17 @@ const ApostilaParser = {
         const totalWords = chunk.reduce((acc, s) => acc + s.rawText.split(/\s+/).length, 0);
         const subLabel = chunk.length === 1 ? '1 unidade' : `${chunk.length} unidades`;
         const fullTitle = `${tr.title}${partSuffix}`;
+        const cleanAssunto = fullTitle.replace(/^\d+\.\s+/, '').trim();
 
         finalTrails.push({
           id: uid(`tr_${disciplineId}`),
           disciplineId,
-          assunto: (defaultAssunto && defaultAssunto.trim()) || fullTitle,
+          assunto: (defaultAssunto && defaultAssunto.trim()) || cleanAssunto,
           order: explicitOrder !== null ? explicitOrder + pIdx * 0.01 : existingCount + finalTrails.length + 1,
           breadcrumb: tr.breadcrumb,
           title: fullTitle,
           subtitle: `${subLabel} • ~${totalWords} palavras${tr.metaNote ? ' • ' + tr.metaNote : ''}`,
-          readingMin: Math.min(25, Math.max(5, Math.ceil(totalWords / 170))),
+          readingMin: Math.min(30, Math.max(5, Math.ceil(totalWords / 170))),
           origemIa: false,
           isHighPriority: false,
           selected: true,
@@ -744,7 +844,7 @@ const SRSEngine = {
     if (rating === 'again') {
       nextDays = 0; reps = 0; ease = Math.max(1.3, ease - 0.2);
     } else if (rating === 'hard') {
-      nextDays = Math.min(iv.max, Math.max(iv.hard, Math.round((base.interval || iv.hard) * 1.2)));
+      nextDays = Math.min(iv.max, Math.max(iv.hard, Math.round((cur.interval || iv.hard) * 1.2)));
       reps++; ease = Math.max(1.3, ease - 0.1);
     } else if (rating === 'good') {
       nextDays = reps === 0 ? iv.good : Math.min(iv.max, Math.max(iv.good, Math.round((base.interval || iv.good) * ease)));
