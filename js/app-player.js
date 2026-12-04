@@ -2813,21 +2813,34 @@ const App = {
 
   startSRS(onlyPriority) { Player.openQueue('srs', SRSEngine.getDueQuestions(onlyPriority), '🔄 Revisões SRS'); },
 
-  // =======================================================================
-  // ABA 5: CADERNO DE ERROS
-  // =======================================================================
-  viewErros() {
+  getErrorQuestions() {
     const allQs = [
       ...questionBankCache,
       ...(state.trails || []).flatMap((t) => Player.getTrailQuestions(t))
     ];
     const uniqueById = new Map(allQs.map((q) => [String(q.id), q]));
-    const errQs = Array.from(uniqueById.values()).filter((q) => (state.errors || []).includes(q.id));
+    return Array.from(uniqueById.values()).filter((q) => (state.errors || []).includes(q.id));
+  },
+
+  startErrorsPractice() {
+    const errQs = this.getErrorQuestions();
+    if (!errQs.length) {
+      showToast('Nenhuma questão errada pendente no momento.', 'info');
+      return;
+    }
+    Player.openQueue('errors', errQs, '📕 Treino de Erros');
+  },
+
+  // =======================================================================
+  // ABA 5: CADERNO DE ERROS
+  // =======================================================================
+  viewErros() {
+    const errQs = this.getErrorQuestions();
     return `
       <div class="space-y-4 animate-fade-in">
         <div class="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 p-5 flex items-center justify-between">
           <h2 class="font-black text-lg">📕 Caderno de Erros (${errQs.length})</h2>
-          <button type="button" onclick="Player.openQueue('errors', errQs, '📕 Treino de Erros')" class="px-4 py-2 rounded-xl bg-rose-600 text-white text-xs font-black" ${errQs.length ? '' : 'disabled'}>▶ Treinar Erros</button>
+          <button type="button" onclick="App.startErrorsPractice()" class="px-4 py-2 rounded-xl bg-rose-600 text-white text-xs font-black ${errQs.length ? '' : 'opacity-40'}" ${errQs.length ? '' : 'disabled'}>▶ Treinar Erros</button>
         </div>
         ${errQs.length === 0 ? '<p class="text-xs text-slate-400 text-center py-6">Nenhuma questão errada pendente no momento.</p>' : errQs.map((q) => `<div class="bg-white dark:bg-slate-900 rounded-2xl border border-rose-200 p-4 text-xs"><p class="font-bold">${escHtml(q.enunciado)}</p></div>`).join('')}
       </div>

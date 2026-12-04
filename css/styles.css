@@ -1,5 +1,5 @@
 /* =========================================================================
-TRILHAPG — ESTILOS CUSTOMIZADOS, HIERARQUIA JURÍDICA & DIAGRAMAS ASCII
+TRILHAPG — ESTILOS CUSTOMIZADOS, TABELAS ANSI, LEI SECA & DIAGRAMAS
 ========================================================================= */
 
 {
@@ -40,14 +40,14 @@ hyphens: auto;
 .law-caput {
 margin-top: 0.9rem;
 margin-bottom: 0.55rem;
-padding: 0.65rem 0.85rem;
+padding: 0.65rem 0.9rem;
 border-left: 3.5px solid #4f46e5;
-background-color: rgba(79, 70, 229, 0.045);
+background-color: rgba(79, 70, 229, 0.05);
 border-radius: 0 0.75rem 0.75rem 0;
 text-align: justify;
 }
 .dark .law-caput {
-background-color: rgba(99, 102, 241, 0.09);
+background-color: rgba(99, 102, 241, 0.1);
 border-left-color: #818cf8;
 }
 
@@ -62,7 +62,7 @@ color: #a5b4fc;
 .law-paragrafo {
 margin-left: 1.15rem;
 margin-bottom: 0.45rem;
-padding-left: 0.65rem;
+padding-left: 0.7rem;
 border-left: 2px solid rgba(148, 163, 184, 0.55);
 text-align: justify;
 }
@@ -104,26 +104,78 @@ color: #cbd5e1;
 }
 
 /* =========================================================================
-DIAGRAMAS ASCII / ANSI SEM QUEBRA DE LINHA (COM ROLAGEM HORIZONTAL)
+DIAGRAMAS ASCII / ANSI ALINHADOS (SEM LIGADURAS E COM ROLAGEM)
 ========================================================================= */
 pre.ibam-ascii-diagram {
-font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+font-family: "Cascadia Code", "JetBrains Mono", "Fira Code", Consolas, "Courier New", monospace;
+font-variant-ligatures: none;
+font-feature-settings: "liga" 0, "calt" 0;
+tab-size: 4;
 font-size: 0.78rem;
-line-height: 1.38;
+line-height: 1.4;
 white-space: pre !important;
 overflow-x: auto;
 word-wrap: normal;
 word-break: normal;
-padding: 0.9rem 1rem;
-margin: 0.85rem 0;
-border-radius: 0.9rem;
+padding: 0.95rem 1.1rem;
+margin: 0.9rem 0;
+border-radius: 0.95rem;
 background-color: #0f172a;
 color: #e2e8f0;
 border: 1px solid #334155;
 box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.25);
 }
 
-/* Callouts de exemplo e termômetro da banca */
+/* Tabelas geradas a partir de grades ANSI/ASCII */
+.ibam-ansi-table-wrap {
+overflow-x: auto;
+margin: 0.9rem 0;
+border-radius: 0.9rem;
+border: 1px solid #cbd5e1;
+box-shadow: 0 1px 2px rgba(15, 23, 42, 0.05);
+}
+.dark .ibam-ansi-table-wrap {
+border-color: #334155;
+}
+
+.ibam-ansi-table {
+width: 100%;
+border-collapse: collapse;
+font-size: 0.8rem;
+line-height: 1.45;
+}
+
+.ibam-ansi-table th {
+background-color: #eef2ff;
+color: #1e1b4b;
+font-weight: 900;
+text-align: left;
+padding: 0.6rem 0.75rem;
+border: 1px solid #cbd5e1;
+}
+.dark .ibam-ansi-table th {
+background-color: rgba(49, 46, 129, 0.55);
+color: #e0e7ff;
+border-color: #334155;
+}
+
+.ibam-ansi-table td {
+padding: 0.55rem 0.75rem;
+vertical-align: top;
+border: 1px solid #e2e8f0;
+}
+.dark .ibam-ansi-table td {
+border-color: #334155;
+}
+
+.ibam-ansi-table tbody tr:nth-child(even) {
+background-color: rgba(248, 250, 252, 0.85);
+}
+.dark .ibam-ansi-table tbody tr:nth-child(even) {
+background-color: rgba(30, 41, 59, 0.45);
+}
+
+/* Callouts de exemplo, listas e termômetro da banca */
 .ibam-callout-example {
 margin: 0.85rem 0;
 padding: 0.85rem 1rem;

@@ -489,8 +489,10 @@ const CloudSync = {
       docs.slice(i, i + 350).forEach((d) => batch.delete(d.ref));
       await batch.commit();
     }
+    const adminDirty = isAdminUser();
+    state.hasUnpublishedChanges = adminDirty;
     await userRef.collection('ibam_dados').doc('meta').set(sanitizeFirestoreData({
-      profileName: '', customDisciplines: [], edital: [], customExams: [], selectedRole: 'all', modoIntensivo: false, hasUnpublishedChanges: false, settings: state.settings, updatedAt: Date.now()
+      profileName: '', customDisciplines: [], edital: [], customExams: [], selectedRole: 'all', modoIntensivo: false, hasUnpublishedChanges: adminDirty, settings: state.settings, updatedAt: Date.now()
     }));
     await userRef.collection('ibam_dados').doc('resultados').set(sanitizeFirestoreData({
       progress: {}, srs: {}, fcSrs: {}, errors: [], discStats: {}, examHistory: [], activeExamDraft: null, stats: state.stats, updatedAt: Date.now()
