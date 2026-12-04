@@ -1,4 +1,68 @@
 // =========================================================================
+// AUXILIARES DE DEDUPLICAÇÃO E CONSOLIDAÇÃO DE DISCIPLINAS
+// =========================================================================
+function normalizeDisciplineKey(label) {
+  return String(label || '')
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim();
+}
+
+function getCanonicalDisciplineMap(roleId = 'all') {
+  const rawList = Array.isArray(state?.customDisciplines) ? state.customDisciplines : [];
+  const trailCounts = {};
+  (state?.trails || []).forEach((t) => {
+    if (t?.disciplineId) trailCounts[t.disciplineId] = (trailCounts[t.disciplineId] || 0) + 1;
+  });
+
+  const groups = new Map();
+  const idToCanonical = new Map();
+
+  rawList.forEach((disc) => {
+    if (!disc || !disc.id) return;
+    const key = normalizeDisciplineKey(disc.short || disc.name || disc.id) || String(disc.id);
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(disc);
+  });
+
+  const canonicalDisciplines = [];
+
+  groups.forEach((members) => {
+    members.sort((a, b) => (trailCounts[b.id] || 0) - (trailCounts[a.id] || 0));
+    const primary = { ...members[0] };
+
+    const mergedRoles = new Set();
+    members.forEach((m) => {
+      const rList = Array.isArray(m.roles) && m.roles.length ? m.roles : ['ag_adm', 'ace'];
+      rList.forEach((r) => mergedRoles.add(r));
+      idToCanonical.set(String(m.id), String(primary.id));
+    });
+    primary.roles = Array.from(mergedRoles);
+
+    members.forEach((m) => {
+      if ((m.name || '').length > (primary.name || '').length) primary.name = m.name;
+      if ((m.short || '').length > (primary.short || '').length) primary.short = m.short;
+    });
+
+    if (roleId && roleId !== 'all' && !primary.roles.includes(roleId)) {
+      return;
+    }
+
+    canonicalDisciplines.push(primary);
+  });
+
+  return { canonicalDisciplines, idToCanonical };
+}
+
+function resolveCanonicalDisciplineId(discId) {
+  if (!discId) return '';
+  const { idToCanonical } = getCanonicalDisciplineMap('all');
+  return idToCanonical.get(String(discId)) || String(discId);
+}
+
+// =========================================================================
 // 8. PLAYER (LEITURA + MARCAÇÃO MANUAL + REVISÃO RÁPIDA + QUIZ + FLASHCARDS)
 // =========================================================================
 const Player = {
@@ -68,9 +132,9 @@ const Player = {
       return;
     }
     const pct = Math.round(((this.cardIndex + 1) / total) * 100);
-    const hasPrioTrail = (state.trails || []).some((t) => t.disciplineId === fc.disciplineId && isPriorityTrail(t));
+    const hasPrioTrail = (state.trails || []).some((t) => resolveCanonicalDisciplineId(t.disciplineId) === resolveCanonicalDisciplineId(fc.disciplineId) && isPriorityTrail(t));
     const iv = SRSEngine.getIntervals(hasPrioTrail);
-    const discShort = fc.disciplineId ? getDiscipline(fc.disciplineId).short : 'Geral';
+    const discShort = fc.disciplineId ? getDiscipline(resolveCanonicalDisciplineId(fc.disciplineId)).short : 'Geral';
 
     document.getElementById('player-header-info').innerHTML = `
       <p class="text-[10px] font-black uppercase tracking-wider text-violet-600 dark:text-violet-400 truncate">🃏 ${escHtml(discShort)} • ${escHtml(fc.assunto || 'Geral')}</p>
@@ -556,7 +620,7 @@ const Player = {
         const chosen = this.userAnswers[i];
         const num = String(i + 1).padStart(2, '0');
         const dId = q.disciplinaId || q.disciplineId || '';
-        const discShort = isQuickExternal ? '' : (dId ? getDiscipline(dId).short : '');
+        const discShort = isQuickExternal ? '' : (dId ? getDiscipline(resolveCanonicalDisciplineId(dId)).short : '');
         html += `
           <div class="flex items-center justify-between gap-2 px-3 py-2 rounded-xl border ${chosen !== undefined ? 'bg-indigo-50/60 dark:bg-indigo-950/30 border-indigo-200 dark:border-indigo-800/70' : 'bg-slate-50/70 dark:bg-slate-800/50 border-slate-200/70 dark:border-slate-700/60'}">
             <div class="flex items-center gap-2 min-w-0">
@@ -683,7 +747,7 @@ const Player = {
   renderRead() {
     const t = this.trail;
     if (!t) return;
-    const d = getDiscipline(t.disciplineId);
+    const d = getDiscipline(resolveCanonicalDisciplineId(t.disciplineId));
     const fontSize = state.settings.fontSize || 16;
     const qCount = this.getTrailQuestions(t).length;
     const qrCount = this.getTrailQuickReview(t).length;
@@ -804,7 +868,7 @@ const Player = {
     const total = this.questions.length;
     const pct = isExam ? Math.round((Object.keys(this.userAnswers).length / total) * 100) : Math.round((this.qIndex / total) * 100);
     const dId = q.disciplinaId || q.disciplineId || '';
-    const discShort = dId ? getDiscipline(dId).short : '';
+    const discShort = dId ? getDiscipline(resolveCanonicalDisciplineId(dId)).short : '';
     const diffBadge = getDifficultyBadge(q.dificuldade);
     const prevChoice = isExam ? this.userAnswers[this.qIndex] : undefined;
     this.answered = !isExam ? false : prevChoice !== undefined;
@@ -895,7 +959,7 @@ const Player = {
     const correctIdx = Number(q.respostaCorreta);
     const correct = Number(choiceIdx) === correctIdx;
     const dId = q.disciplinaId || q.disciplineId || '';
-    if (dId) recordDisciplinePerformance(dId, correct);
+    if (dId) recordDisciplinePerformance(resolveCanonicalDisciplineId(dId), correct);
 
     if (correct) {
       this.hits++; this.addXP(10);
@@ -952,6 +1016,7 @@ const Player = {
       const chosen = this.userAnswers[idx];
       const isCorrect = !!q.annulled || (chosen !== undefined && Number(chosen) === Number(q.respostaCorreta));
       const dId = q.disciplinaId || q.disciplineId || '';
+      const canonDId = dId ? resolveCanonicalDisciplineId(dId) : '';
 
       if (isCorrect) {
         hits++;
@@ -960,15 +1025,15 @@ const Player = {
         state.errors.push(q.id);
       }
 
-      if (!isQuickExternal && dId) recordDisciplinePerformance(dId, isCorrect);
-      const dKey = dId || '_sem_materia';
+      if (!isQuickExternal && canonDId) recordDisciplinePerformance(canonDId, isCorrect);
+      const dKey = canonDId || '_sem_materia';
       if (!byDisc[dKey]) byDisc[dKey] = { total: 0, hits: 0, pts: 0, maxPts: 0, topics: {} };
       const dEntry = byDisc[dKey];
       dEntry.total++;
       dEntry.maxPts += w;
       if (isCorrect) { dEntry.hits++; dEntry.pts += w; }
 
-      const tKey = q.assunto || q.topicoRef || q.examBlock || (dId ? getDiscipline(dId).short : 'Geral');
+      const tKey = q.assunto || q.topicoRef || q.examBlock || (canonDId ? getDiscipline(canonDId).short : 'Geral');
       if (!dEntry.topics[tKey]) dEntry.topics[tKey] = { hits: 0, total: 0, trailId: q.trailId || '' };
       dEntry.topics[tKey].total++;
       if (isCorrect) dEntry.topics[tKey].hits++;
@@ -991,7 +1056,7 @@ const Player = {
       .filter(([discId]) => discId !== '_sem_materia' || Object.keys(byDisc).length === 1)
       .map(([discId, st]) => {
         const dPct = st.maxPts > 0 ? Math.round((st.pts / st.maxPts) * 100) : (st.total ? Math.round((st.hits / st.total) * 100) : 0);
-        const linkedTrail = (state.trails || []).find((t) => t.disciplineId === discId);
+        const linkedTrail = (state.trails || []).find((t) => resolveCanonicalDisciplineId(t.disciplineId) === discId);
         const weakTopics = Object.entries(st.topics)
           .filter(([, tSt]) => tSt.total > 0 && (tSt.hits / tSt.total) < 0.7)
           .map(([tName, tSt]) => ({ name: tName, hits: tSt.hits, total: tSt.total, trailId: tSt.trailId || linkedTrail?.id || '' }));
@@ -1098,7 +1163,7 @@ const Player = {
                 const corrL = String.fromCharCode(65 + Number(q.respostaCorreta));
                 const chosL = chosen !== undefined ? String.fromCharCode(65 + Number(chosen)) : 'Branco';
                 const dId = q.disciplinaId || q.disciplineId || '';
-                const discLabel = dId ? getDiscipline(dId).short : (q.assunto || q.topicoRef || 'Geral');
+                const discLabel = dId ? getDiscipline(resolveCanonicalDisciplineId(dId)).short : (q.assunto || q.topicoRef || 'Geral');
                 return `
                   <div class="p-3 rounded-2xl border ${ok ? 'border-emerald-200 dark:border-emerald-900/50 bg-emerald-50/30' : 'border-rose-200 dark:border-rose-900/50 bg-rose-50/30'} text-xs space-y-1">
                     <div class="flex justify-between font-black">
@@ -1279,7 +1344,7 @@ const App = {
     this.selectedDiscId = null;
     this.fcSelectedDiscId = null;
     this.fcSelectedAssunto = 'all';
-    const visibleDiscs = getAllDisciplines(roleId);
+    const { canonicalDisciplines: visibleDiscs } = getCanonicalDisciplineMap(roleId);
     if (visibleDiscs.length && !visibleDiscs.some((d) => d.id === this.importDestDisc)) this.importDestDisc = visibleDiscs[0].id;
     persistState(true);
     this.render();
@@ -1348,15 +1413,16 @@ const App = {
     const admin = isAdminUser();
     const currentRole = state.selectedRole || 'all';
     const displayName = state.profileName || currentUser?.displayName || (currentUser?.email || '').split('@')[0] || 'Candidato';
-    const discs = getAllDisciplines(currentRole);
+    const { canonicalDisciplines: discs, idToCanonical } = getCanonicalDisciplineMap(currentRole);
     const discIds = new Set(discs.map((d) => d.id));
-    const roleTrails = state.trails.filter((t) => discIds.has(t.disciplineId));
+    const roleTrails = state.trails.filter((t) => discIds.has(idToCanonical.get(String(t.disciplineId)) || String(t.disciplineId)));
     const doneTrails = roleTrails.filter((t) => state.progress?.[t.id]?.mastered).length;
     const trailPct = roleTrails.length ? Math.round((doneTrails / roleTrails.length) * 100) : 0;
 
     let totalQ = 0, totalCorrect = 0;
     Object.entries(state.discStats || {}).forEach(([dId, st]) => {
-      if (discIds.has(dId) && st) { totalQ += st.answered || 0; totalCorrect += st.correct || 0; }
+      const canonId = idToCanonical.get(String(dId)) || String(dId);
+      if (discIds.has(canonId) && st) { totalQ += st.answered || 0; totalCorrect += st.correct || 0; }
     });
     const avgAcc = totalQ > 0 ? Math.round((totalCorrect / totalQ) * 100) : 0;
 
@@ -1368,14 +1434,16 @@ const App = {
     const cd = getExamCountdown();
     const intensive = isIntensiveMode();
 
-    const editalDiscs = getAllDisciplines(this.editalFilterRole);
+    const { canonicalDisciplines: editalDiscs, idToCanonical: editalCanonMap } = getCanonicalDisciplineMap(this.editalFilterRole);
     const editalEntries = (state.edital || []).filter((item) => {
       if (this.editalFilterRole && this.editalFilterRole !== 'all') {
         const cargos = Array.isArray(item.cargo) ? item.cargo : ['ag_adm', 'ace'];
         if (!cargos.includes(this.editalFilterRole)) return false;
       }
-      if (this.editalFilterDisc && this.editalFilterDisc !== 'all' && item.disciplineId !== this.editalFilterDisc) {
-        return false;
+      if (this.editalFilterDisc && this.editalFilterDisc !== 'all') {
+        const itemCanon = editalCanonMap.get(String(item.disciplineId)) || String(item.disciplineId);
+        const filterCanon = editalCanonMap.get(String(this.editalFilterDisc)) || String(this.editalFilterDisc);
+        if (itemCanon !== filterCanon) return false;
       }
       return true;
     });
@@ -1506,7 +1574,7 @@ const App = {
           ` : `
             <div class="space-y-2 max-h-96 overflow-y-auto">
               ${editalEntries.map((ed) => {
-                const d = ed.disciplineId ? getDiscipline(ed.disciplineId) : null;
+                const d = ed.disciplineId ? getDiscipline(resolveCanonicalDisciplineId(ed.disciplineId)) : null;
                 const trail = ed.trailId ? state.trails.find((t) => t.id === ed.trailId) : null;
                 const cargos = Array.isArray(ed.cargo) ? ed.cargo : ['ag_adm', 'ace'];
                 const cargoLabels = cargos.map((c) => c === 'ag_adm' ? 'AG' : 'ACE').join(' / ');
@@ -1537,7 +1605,7 @@ const App = {
 
   openNewEditalModal() {
     if (!isAdminUser()) return;
-    const discs = getAllDisciplines('all');
+    const { canonicalDisciplines: discs } = getCanonicalDisciplineMap('all');
     Modal.open(`
       <div class="space-y-3">
         <h3 class="font-black text-base">➕ Novo Assunto no Edital</h3>
@@ -1571,7 +1639,7 @@ const App = {
     const roles = [];
     if (document.getElementById('ne-role-adm')?.checked) roles.push('ag_adm');
     if (document.getElementById('ne-role-ace')?.checked) roles.push('ace');
-    const discId = document.getElementById('ne-disc')?.value || '';
+    const discId = resolveCanonicalDisciplineId(document.getElementById('ne-disc')?.value || '');
     if (!Array.isArray(state.edital)) state.edital = [];
     state.edital.push({
       id: uid('ed'),
@@ -1590,7 +1658,8 @@ const App = {
     if (!isAdminUser()) return;
     const ed = (state.edital || []).find((x) => x.id === edId);
     if (!ed) return;
-    const discs = getAllDisciplines('all');
+    const { canonicalDisciplines: discs } = getCanonicalDisciplineMap('all');
+    const currentCanonDisc = resolveCanonicalDisciplineId(ed.disciplineId);
     const cargos = Array.isArray(ed.cargo) ? ed.cargo : ['ag_adm', 'ace'];
     Modal.open(`
       <div class="space-y-3">
@@ -1606,7 +1675,7 @@ const App = {
           <label class="text-[10px] font-black uppercase text-slate-400 block mb-1">Disciplina</label>
           <select id="ee-disc" class="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 text-xs font-bold">
             <option value="">Sem disciplina</option>
-            ${discs.map((d) => `<option value="${d.id}" ${ed.disciplineId === d.id ? 'selected' : ''}>${escHtml(d.short)}</option>`).join('')}
+            ${discs.map((d) => `<option value="${d.id}" ${currentCanonDisc === d.id ? 'selected' : ''}>${escHtml(d.short)}</option>`).join('')}
           </select>
         </div>
         <div>
@@ -1627,7 +1696,7 @@ const App = {
     const roles = [];
     if (document.getElementById('ee-role-adm')?.checked) roles.push('ag_adm');
     if (document.getElementById('ee-role-ace')?.checked) roles.push('ace');
-    const discId = document.getElementById('ee-disc')?.value || '';
+    const discId = resolveCanonicalDisciplineId(document.getElementById('ee-disc')?.value || '');
 
     ed.cargo = roles.length ? roles : ['ag_adm', 'ace'];
     ed.disciplineId = discId;
@@ -1660,10 +1729,10 @@ const App = {
   // =======================================================================
   viewTrilhas() {
     const currentRole = state.selectedRole || 'all';
-    const discs = getAllDisciplines(currentRole);
-    if (this.selectedDiscId) return this.viewDisciplineTrails(this.selectedDiscId);
+    const { canonicalDisciplines: discs, idToCanonical } = getCanonicalDisciplineMap(currentRole);
+    if (this.selectedDiscId) return this.viewDisciplineTrails(resolveCanonicalDisciplineId(this.selectedDiscId));
     const visibleDiscIds = new Set(discs.map((d) => d.id));
-    const visibleTrails = state.trails.filter((t) => visibleDiscIds.has(t.disciplineId));
+    const visibleTrails = state.trails.filter((t) => visibleDiscIds.has(idToCanonical.get(String(t.disciplineId)) || String(t.disciplineId)));
     const mastered = visibleTrails.filter((t) => state.progress[t.id]?.mastered).length;
     const pct = visibleTrails.length ? Math.round((mastered / visibleTrails.length) * 100) : 0;
     const draft = state.activeExamDraft;
@@ -1712,7 +1781,9 @@ const App = {
         ` : `
           <div class="responsive-grid-3 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
             ${discs.map((d) => {
-              const list = state.trails.filter((t) => t.disciplineId === d.id).sort((a, b) => (a.order || 0) - (b.order || 0));
+              const list = state.trails
+                .filter((t) => (idToCanonical.get(String(t.disciplineId)) || String(t.disciplineId)) === String(d.id))
+                .sort((a, b) => (a.order || 0) - (b.order || 0));
               const done = list.filter((t) => state.progress[t.id]?.mastered).length;
               const p = list.length ? Math.round((done / list.length) * 100) : 0;
               const ds = state.discStats?.[d.id];
@@ -1755,11 +1826,15 @@ const App = {
     `;
   },
 
-  openDiscipline(id) { this.selectedDiscId = id; this.render(); },
+  openDiscipline(id) { this.selectedDiscId = resolveCanonicalDisciplineId(id); this.render(); },
 
   viewDisciplineTrails(discId) {
-    const d = getDiscipline(discId);
-    const list = state.trails.filter((t) => t.disciplineId === discId).sort((a, b) => (a.order || 0) - (b.order || 0));
+    const canonDiscId = resolveCanonicalDisciplineId(discId);
+    const { idToCanonical } = getCanonicalDisciplineMap('all');
+    const d = getDiscipline(canonDiscId);
+    const list = state.trails
+      .filter((t) => (idToCanonical.get(String(t.disciplineId)) || String(t.disciplineId)) === canonDiscId)
+      .sort((a, b) => (a.order || 0) - (b.order || 0));
     const totalDiscQuestions = list.reduce((sum, t) => sum + Player.getTrailQuestions(t).length, 0);
     const admin = isAdminUser();
 
@@ -1768,12 +1843,12 @@ const App = {
         <div class="flex flex-wrap items-center justify-between gap-3 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-3">
           <button type="button" onclick="App.selectedDiscId=null; App.render();" class="px-3 py-1.5 rounded-xl bg-slate-200 dark:bg-slate-800 text-xs font-extrabold">← Todas as Matérias</button>
           <div class="flex flex-wrap items-center gap-2">
-            ${admin ? `<button type="button" onclick="App.openEditDisciplineModal('${discId}')" class="px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-extrabold">✏️ Editar Matéria</button>` : ''}
-            ${admin && list.length > 0 ? `<button type="button" onclick="App.exportDisciplineTrailsJson('${discId}')" class="px-3.5 py-1.5 rounded-xl bg-emerald-100 dark:bg-emerald-950/60 hover:bg-emerald-200 text-emerald-700 dark:text-emerald-300 text-xs font-extrabold">⬇️ Baixar JSON (${list.length})</button>` : ''}
-            ${admin && totalDiscQuestions > 0 ? `<button type="button" onclick="App.confirmClearDiscTrailQuestions('${discId}')" class="px-3.5 py-1.5 rounded-xl bg-amber-100 dark:bg-amber-950/60 hover:bg-amber-200 text-amber-800 dark:text-amber-300 text-xs font-extrabold">🧹 Limpar Questões (${totalDiscQuestions})</button>` : ''}
-            ${admin && list.length > 0 ? `<button type="button" onclick="App.confirmDeleteAllTrailsInDisc('${discId}')" class="px-3.5 py-1.5 rounded-xl bg-rose-100 dark:bg-rose-950/60 hover:bg-rose-200 text-rose-700 dark:text-rose-300 text-xs font-extrabold">🗑️ Excluir Trilhas (${list.length})</button>` : ''}
-            ${admin ? `<button type="button" onclick="App.confirmDeleteDiscipline('${discId}')" class="px-3.5 py-1.5 rounded-xl bg-rose-50 dark:bg-rose-950/40 text-rose-600 text-xs font-extrabold">🗑️ Excluir Matéria</button>` : ''}
-            ${admin ? `<button type="button" onclick="App.importDestDisc='${discId}'; App.setTab('ajustes');" class="px-3.5 py-1.5 rounded-xl bg-indigo-600 text-white text-xs font-extrabold">📥 Importar Apostila</button>` : ''}
+            ${admin ? `<button type="button" onclick="App.openEditDisciplineModal('${canonDiscId}')" class="px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-extrabold">✏️ Editar Matéria</button>` : ''}
+            ${admin && list.length > 0 ? `<button type="button" onclick="App.exportDisciplineTrailsJson('${canonDiscId}')" class="px-3.5 py-1.5 rounded-xl bg-emerald-100 dark:bg-emerald-950/60 hover:bg-emerald-200 text-emerald-700 dark:text-emerald-300 text-xs font-extrabold">⬇️ Baixar JSON (${list.length})</button>` : ''}
+            ${admin && totalDiscQuestions > 0 ? `<button type="button" onclick="App.confirmClearDiscTrailQuestions('${canonDiscId}')" class="px-3.5 py-1.5 rounded-xl bg-amber-100 dark:bg-amber-950/60 hover:bg-amber-200 text-amber-800 dark:text-amber-300 text-xs font-extrabold">🧹 Limpar Questões (${totalDiscQuestions})</button>` : ''}
+            ${admin && list.length > 0 ? `<button type="button" onclick="App.confirmDeleteAllTrailsInDisc('${canonDiscId}')" class="px-3.5 py-1.5 rounded-xl bg-rose-100 dark:bg-rose-950/60 hover:bg-rose-200 text-rose-700 dark:text-rose-300 text-xs font-extrabold">🗑️ Excluir Trilhas (${list.length})</button>` : ''}
+            ${admin ? `<button type="button" onclick="App.confirmDeleteDiscipline('${canonDiscId}')" class="px-3.5 py-1.5 rounded-xl bg-rose-50 dark:bg-rose-950/40 text-rose-600 text-xs font-extrabold">🗑️ Excluir Matéria</button>` : ''}
+            ${admin ? `<button type="button" onclick="App.importDestDisc='${canonDiscId}'; App.setTab('ajustes');" class="px-3.5 py-1.5 rounded-xl bg-indigo-600 text-white text-xs font-extrabold">📥 Importar Apostila</button>` : ''}
           </div>
         </div>
 
@@ -1785,7 +1860,7 @@ const App = {
         ${list.length === 0 ? `
           <div class="bg-white dark:bg-slate-900 rounded-3xl border border-dashed border-slate-300 dark:border-slate-700 p-8 text-center space-y-3">
             <p class="text-sm font-bold text-slate-500">Nenhuma trilha cadastrada nesta matéria ainda.</p>
-            ${admin ? `<button type="button" onclick="App.importDestDisc='${discId}'; App.setTab('ajustes');" class="px-4 py-2.5 rounded-xl bg-indigo-600 text-white text-xs font-extrabold">📥 Subir apostila .docx agora</button>` : ''}
+            ${admin ? `<button type="button" onclick="App.importDestDisc='${canonDiscId}'; App.setTab('ajustes');" class="px-4 py-2.5 rounded-xl bg-indigo-600 text-white text-xs font-extrabold">📥 Subir apostila .docx agora</button>` : ''}
           </div>
         ` : `
           <div class="responsive-grid-2 grid grid-cols-1 lg:grid-cols-2 gap-3.5">
@@ -1821,9 +1896,36 @@ const App = {
   // =======================================================================
   // ABA 3: REVISÕES COM FLASHCARDS (DISCIPLINAS DO EDITAL -> ASSUNTOS)
   // =======================================================================
+  getSafeDisciplineAssuntos(discId) {
+    const canonId = resolveCanonicalDisciplineId(discId);
+    const { idToCanonical } = getCanonicalDisciplineMap('all');
+    const belongsToDisc = (id) => (idToCanonical.get(String(id)) || String(id)) === canonId;
+
+    const set = new Set();
+    (state.trails || []).forEach((t) => {
+      if (belongsToDisc(t.disciplineId)) {
+        const a = String(getTrailAssunto(t) || '').trim();
+        if (a) set.add(a);
+      }
+    });
+    (state.edital || []).forEach((ed) => {
+      if (belongsToDisc(ed.disciplineId)) {
+        const a = String(ed.assunto || '').trim();
+        if (a) set.add(a);
+      }
+    });
+    (state.userFlashcards || []).forEach((fc) => {
+      if (belongsToDisc(fc.disciplineId)) {
+        const a = String(fc.assunto || '').trim();
+        if (a) set.add(a);
+      }
+    });
+    return Array.from(set).sort((a, b) => a.localeCompare(b, 'pt-BR'));
+  },
+
   viewFlashcards() {
     const currentRole = state.selectedRole || 'all';
-    const discs = getAllDisciplines(currentRole);
+    const { canonicalDisciplines: discs, idToCanonical } = getCanonicalDisciplineMap(currentRole);
     const admin = isAdminUser();
     const userCards = state.userFlashcards || [];
     const catalogCards = state.adminFlashcardsCatalog || [];
@@ -1832,10 +1934,12 @@ const App = {
     const totalDueAll = SRSEngine.getDueFlashcards(userCards).length;
 
     if (this.fcSelectedDiscId) {
-      const d = getDiscipline(this.fcSelectedDiscId);
-      const discAssuntos = getDisciplineAssuntosCatalog(this.fcSelectedDiscId);
-      const discUserCards = userCards.filter((c) => c.disciplineId === this.fcSelectedDiscId);
-      const discCatalogAvailable = availableToDownload.filter((c) => c.disciplineId === this.fcSelectedDiscId);
+      const canonDiscId = resolveCanonicalDisciplineId(this.fcSelectedDiscId);
+      const d = getDiscipline(canonDiscId);
+      const discAssuntos = this.getSafeDisciplineAssuntos(canonDiscId);
+      const discUserCards = userCards.filter((c) => (idToCanonical.get(String(c.disciplineId)) || String(c.disciplineId)) === canonDiscId);
+      const discCatalogCount = catalogCards.filter((c) => (idToCanonical.get(String(c.disciplineId)) || String(c.disciplineId)) === canonDiscId).length;
+      const discCatalogAvailable = availableToDownload.filter((c) => (idToCanonical.get(String(c.disciplineId)) || String(c.disciplineId)) === canonDiscId);
       const activeAssunto = this.fcSelectedAssunto;
       const filteredCards = activeAssunto === 'all'
         ? discUserCards
@@ -1847,9 +1951,10 @@ const App = {
           <div class="flex flex-wrap items-center justify-between gap-2 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-3">
             <button type="button" onclick="App.fcSelectedDiscId=null; App.fcSelectedAssunto='all'; App.render();" class="px-3 py-1.5 rounded-xl bg-slate-200 dark:bg-slate-800 text-xs font-extrabold">← Todas as Disciplinas</button>
             <div class="flex flex-wrap items-center gap-2">
-              ${admin ? `<button type="button" onclick="App.openImportFlashcardsJsonModal('${d.id}')" class="px-3.5 py-1.5 rounded-xl bg-amber-400 text-slate-950 text-xs font-black">📥 Importar Flashcards JSON (ADM)</button>` : ''}
-              ${discCatalogAvailable.length > 0 ? `<button type="button" onclick="App.downloadAdminFlashcards('${d.id}')" class="px-3.5 py-1.5 rounded-xl bg-emerald-600 text-white text-xs font-black">⬇️ Baixar da Base (${discCatalogAvailable.length})</button>` : ''}
-              <button type="button" onclick="App.openNewFlashcardModal('${d.id}', App.fcSelectedAssunto === 'all' ? '' : App.fcSelectedAssunto)" class="px-3.5 py-1.5 rounded-xl bg-violet-600 text-white text-xs font-black">+ Criar Cartão</button>
+              ${admin ? `<button type="button" onclick="App.openImportFlashcardsJsonModal('${canonDiscId}')" class="px-3.5 py-1.5 rounded-xl bg-amber-400 text-slate-950 text-xs font-black">📥 Importar Flashcards JSON (ADM)</button>` : ''}
+              ${discCatalogAvailable.length > 0 ? `<button type="button" onclick="App.downloadAdminFlashcards('${canonDiscId}')" class="px-3.5 py-1.5 rounded-xl bg-emerald-600 text-white text-xs font-black">⬇️ Baixar da Base (${discCatalogAvailable.length})</button>` : ''}
+              ${(discUserCards.length > 0 || (admin && discCatalogCount > 0)) ? `<button type="button" onclick="App.confirmClearDisciplineFlashcards('${canonDiscId}')" class="px-3.5 py-1.5 rounded-xl bg-rose-100 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 text-xs font-extrabold">🧹 Limpar Disciplina (${Math.max(discUserCards.length, discCatalogCount)})</button>` : ''}
+              <button type="button" onclick="App.openNewFlashcardModal('${canonDiscId}', App.fcSelectedAssunto === 'all' ? '' : App.fcSelectedAssunto)" class="px-3.5 py-1.5 rounded-xl bg-violet-600 text-white text-xs font-black">+ Criar Cartão</button>
             </div>
           </div>
 
@@ -1864,9 +1969,9 @@ const App = {
             </div>
           </div>
 
-          <!-- ASSUNTOS ESPELHADOS DAS TRILHAS E EDITAL -->
+          <!-- ASSUNTOS ESPELHADOS EXCLUSIVAMENTE DESTA DISCIPLINA -->
           <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-3 space-y-2">
-            <p class="text-[10px] font-black uppercase text-slate-400">Assuntos da Disciplina (espelhados do Edital / Trilhas):</p>
+            <p class="text-[10px] font-black uppercase text-slate-400">Assuntos de ${escHtml(d.short)}:</p>
             <div class="flex flex-wrap gap-1.5">
               <button type="button" onclick="App.fcSelectedAssunto='all'; App.render();" class="px-3 py-1.5 rounded-xl text-xs font-extrabold ${activeAssunto === 'all' ? 'bg-violet-600 text-white' : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'}">Todos (${discUserCards.length})</button>
               ${discAssuntos.map((ass) => {
@@ -1880,8 +1985,8 @@ const App = {
             <div class="bg-white dark:bg-slate-900 rounded-3xl border border-dashed border-slate-300 dark:border-slate-700 p-8 text-center space-y-3">
               <p class="text-xs font-bold text-slate-500">Nenhum flashcard neste assunto ainda. Crie um cartão pessoal ou baixe os cartões da base do ADM.</p>
               <div class="flex flex-wrap justify-center gap-2">
-                <button type="button" onclick="App.openNewFlashcardModal('${d.id}', App.fcSelectedAssunto === 'all' ? '' : App.fcSelectedAssunto)" class="px-4 py-2.5 rounded-xl bg-violet-600 text-white text-xs font-black">+ Criar Primeiro Cartão</button>
-                ${discCatalogAvailable.length > 0 ? `<button type="button" onclick="App.downloadAdminFlashcards('${d.id}')" class="px-4 py-2.5 rounded-xl bg-emerald-600 text-white text-xs font-black">⬇️ Baixar da Base (${discCatalogAvailable.length})</button>` : ''}
+                <button type="button" onclick="App.openNewFlashcardModal('${canonDiscId}', App.fcSelectedAssunto === 'all' ? '' : App.fcSelectedAssunto)" class="px-4 py-2.5 rounded-xl bg-violet-600 text-white text-xs font-black">+ Criar Primeiro Cartão</button>
+                ${discCatalogAvailable.length > 0 ? `<button type="button" onclick="App.downloadAdminFlashcards('${canonDiscId}')" class="px-4 py-2.5 rounded-xl bg-emerald-600 text-white text-xs font-black">⬇️ Baixar da Base (${discCatalogAvailable.length})</button>` : ''}
               </div>
             </div>
           ` : `
@@ -1933,10 +2038,10 @@ const App = {
         ` : `
           <div class="responsive-grid-3 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
             ${discs.map((d) => {
-              const dCards = userCards.filter((c) => c.disciplineId === d.id);
+              const dCards = userCards.filter((c) => (idToCanonical.get(String(c.disciplineId)) || String(c.disciplineId)) === String(d.id));
               const dDue = SRSEngine.getDueFlashcards(dCards).length;
-              const dBaseAvail = availableToDownload.filter((c) => c.disciplineId === d.id).length;
-              const assuntosCount = getDisciplineAssuntosCatalog(d.id).length;
+              const dBaseAvail = availableToDownload.filter((c) => (idToCanonical.get(String(c.disciplineId)) || String(c.disciplineId)) === String(d.id)).length;
+              const assuntosCount = this.getSafeDisciplineAssuntos(d.id).length;
               return `
                 <div onclick="App.fcSelectedDiscId='${d.id}'; App.fcSelectedAssunto='all'; App.render();" class="cursor-pointer bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 hover:border-violet-400 p-4 transition shadow-sm flex flex-col justify-between gap-3">
                   <div class="flex items-start justify-between gap-2">
@@ -1962,10 +2067,64 @@ const App = {
     `;
   },
 
+  confirmClearDisciplineFlashcards(discId) {
+    const canonDiscId = resolveCanonicalDisciplineId(discId);
+    const { idToCanonical } = getCanonicalDisciplineMap('all');
+    const d = getDiscipline(canonDiscId);
+    const admin = isAdminUser();
+    const userCount = (state.userFlashcards || []).filter((c) => (idToCanonical.get(String(c.disciplineId)) || String(c.disciplineId)) === canonDiscId).length;
+    const catCount = (state.adminFlashcardsCatalog || []).filter((c) => (idToCanonical.get(String(c.disciplineId)) || String(c.disciplineId)) === canonDiscId).length;
+    Modal.open(`
+      <div class="space-y-4">
+        <div class="flex items-center justify-between">
+          <h3 class="font-black text-base text-rose-600">🧹 Limpar Flashcards de ${escHtml(d.short)}</h3>
+          <button type="button" onclick="Modal.close()" class="text-slate-400 font-bold">✕</button>
+        </div>
+        <p class="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+          Deseja remover <strong>${userCount} cartão(ões)</strong> do seu baralho${admin && catCount > 0 ? ` e <strong>${catCount} cartão(ões)</strong> da Base Oficial ADM` : ''} em <strong>${escHtml(d.short)}</strong>?
+        </p>
+        <div class="flex gap-2">
+          <button type="button" onclick="App.clearDisciplineFlashcards('${canonDiscId}'); Modal.close();" class="flex-1 py-2.5 rounded-xl bg-rose-600 text-white text-xs font-black">Confirmar Limpeza</button>
+          <button type="button" onclick="Modal.close()" class="px-4 py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-bold">Cancelar</button>
+        </div>
+      </div>
+    `);
+  },
+
+  clearDisciplineFlashcards(discId) {
+    const canonDiscId = resolveCanonicalDisciplineId(discId);
+    const { idToCanonical } = getCanonicalDisciplineMap('all');
+    const admin = isAdminUser();
+    const removedIds = new Set();
+    state.userFlashcards = (state.userFlashcards || []).filter((c) => {
+      if ((idToCanonical.get(String(c.disciplineId)) || String(c.disciplineId)) === canonDiscId) {
+        removedIds.add(String(c.id));
+        return false;
+      }
+      return true;
+    });
+    if (admin && Array.isArray(state.adminFlashcardsCatalog)) {
+      state.adminFlashcardsCatalog = state.adminFlashcardsCatalog.filter((c) => {
+        if ((idToCanonical.get(String(c.disciplineId)) || String(c.disciplineId)) === canonDiscId) {
+          removedIds.add(String(c.id));
+          return false;
+        }
+        return true;
+      });
+    }
+    if (state.fcSrs) {
+      removedIds.forEach((id) => delete state.fcSrs[id]);
+    }
+    this.fcSelectedAssunto = 'all';
+    persistState(true, admin);
+    showToast('Flashcards da disciplina removidos!', 'info');
+    this.render();
+  },
+
   openNewFlashcardModal(preDiscId = '', preAssunto = '') {
-    const discs = getAllDisciplines('all');
-    const selectedDisc = preDiscId || discs[0]?.id || '';
-    const assuntos = selectedDisc ? getDisciplineAssuntosCatalog(selectedDisc) : [];
+    const { canonicalDisciplines: discs } = getCanonicalDisciplineMap('all');
+    const selectedDisc = resolveCanonicalDisciplineId(preDiscId || this.fcSelectedDiscId || discs[0]?.id || '');
+    const assuntos = selectedDisc ? this.getSafeDisciplineAssuntos(selectedDisc) : [];
     Modal.open(`
       <div class="space-y-3">
         <div class="flex items-center justify-between">
@@ -2005,12 +2164,12 @@ const App = {
   updateFlashcardModalAssuntos(discId) {
     const dl = document.getElementById('nfc-assunto-list');
     if (!dl) return;
-    const assuntos = getDisciplineAssuntosCatalog(discId);
+    const assuntos = this.getSafeDisciplineAssuntos(discId);
     dl.innerHTML = assuntos.map((a) => `<option value="${escHtml(a)}"></option>`).join('');
   },
 
   saveNewFlashcard() {
-    const discId = document.getElementById('nfc-disc')?.value || '';
+    const discId = resolveCanonicalDisciplineId(document.getElementById('nfc-disc')?.value || '');
     const assunto = (document.getElementById('nfc-assunto')?.value || '').trim() || 'Geral';
     const frente = (document.getElementById('nfc-frente')?.value || '').trim();
     const verso = (document.getElementById('nfc-verso')?.value || '').trim();
@@ -2033,19 +2192,26 @@ const App = {
   },
 
   deleteUserFlashcard(cardId) {
+    const admin = isAdminUser();
     state.userFlashcards = (state.userFlashcards || []).filter((c) => c.id !== cardId);
+    if (admin && Array.isArray(state.adminFlashcardsCatalog)) {
+      state.adminFlashcardsCatalog = state.adminFlashcardsCatalog.filter((c) => c.id !== cardId);
+    }
     if (state.fcSrs) delete state.fcSrs[cardId];
-    persistState(true, false);
-    showToast('Flashcard removido do seu baralho.', 'info');
+    persistState(true, admin);
+    showToast('Flashcard removido.', 'info');
     this.render();
   },
 
   downloadAdminFlashcards(discFilter = 'all') {
+    const canonFilter = discFilter && discFilter !== 'all' ? resolveCanonicalDisciplineId(discFilter) : 'all';
+    const { idToCanonical } = getCanonicalDisciplineMap('all');
     const catalog = state.adminFlashcardsCatalog || [];
     const existingIds = new Set((state.userFlashcards || []).map((c) => String(c.id)));
     const toImport = catalog.filter((c) => {
       if (existingIds.has(String(c.id))) return false;
-      if (discFilter && discFilter !== 'all' && c.disciplineId !== discFilter) return false;
+      const cCanon = idToCanonical.get(String(c.disciplineId)) || String(c.disciplineId);
+      if (canonFilter !== 'all' && cCanon !== canonFilter) return false;
       return true;
     });
     if (!toImport.length) {
@@ -2053,7 +2219,11 @@ const App = {
       return;
     }
     if (!Array.isArray(state.userFlashcards)) state.userFlashcards = [];
-    toImport.forEach((c) => state.userFlashcards.push({ ...c, source: 'admin_catalog' }));
+    toImport.forEach((c) => state.userFlashcards.push({
+      ...c,
+      disciplineId: idToCanonical.get(String(c.disciplineId)) || String(c.disciplineId),
+      source: 'admin_catalog'
+    }));
     persistState(true, false);
     showToast(`⬇️ ${toImport.length} flashcard(s) baixado(s) para o seu baralho SRS!`, 'success');
     this.render();
@@ -2061,35 +2231,77 @@ const App = {
 
   openImportFlashcardsJsonModal(defaultDiscId = '') {
     if (!isAdminUser()) { showToast('🔒 Acesso restrito ao Administrador.', 'error'); return; }
-    const discs = getAllDisciplines('all');
-    const chosenDisc = defaultDiscId || discs[0]?.id || '';
+    const { canonicalDisciplines: discs } = getCanonicalDisciplineMap('all');
+    const chosenDisc = resolveCanonicalDisciplineId(defaultDiscId || this.fcSelectedDiscId || discs[0]?.id || '');
+    const assuntos = chosenDisc ? this.getSafeDisciplineAssuntos(chosenDisc) : [];
     Modal.open(`
       <div class="space-y-4">
         <div class="flex items-center justify-between">
           <h3 class="font-black text-base">📥 Importar Flashcards JSON (Base Oficial ADM)</h3>
           <button type="button" onclick="Modal.close()" class="text-slate-400 font-bold">✕</button>
         </div>
-        <p class="text-xs text-slate-500">Os flashcards importados alimentam a base oficial (disponível para os alunos baixarem) e também entram no seu baralho.</p>
+        <p class="text-xs text-slate-500">Os flashcards serão vinculados à disciplina selecionada abaixo (ou à trilha/disciplina declarada no próprio JSON).</p>
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
           <div>
-            <label class="text-[10px] font-black uppercase text-slate-400 block mb-1">Disciplina Padrão</label>
-            <select id="ifc-disc" class="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 text-xs font-bold">
+            <label class="text-[10px] font-black uppercase text-slate-400 block mb-1">Disciplina de Destino</label>
+            <select id="ifc-disc" onchange="App.updateImportFcAssuntos(this.value)" class="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 text-xs font-bold">
               ${discs.map((d) => `<option value="${d.id}" ${d.id === chosenDisc ? 'selected' : ''}>${escHtml(d.short)}</option>`).join('')}
             </select>
           </div>
           <div>
             <label class="text-[10px] font-black uppercase text-slate-400 block mb-1">Assunto Padrão</label>
-            <input id="ifc-assunto" placeholder="Ex: Interpretação Textual" class="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 text-xs font-bold" />
+            <input id="ifc-assunto" list="ifc-assunto-list" placeholder="Selecione ou digite o assunto" class="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 text-xs font-bold" />
+            <datalist id="ifc-assunto-list">
+              ${assuntos.map((a) => `<option value="${escHtml(a)}"></option>`).join('')}
+            </datalist>
           </div>
         </div>
         <label class="inline-flex items-center gap-2 px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-extrabold cursor-pointer">
           📂 Selecionar arquivo(s) .JSON
-          <input type="file" accept=".json" multiple class="hidden" onchange="App.handleBatchTrailJsonFiles(this.files, '')" />
+          <input type="file" accept=".json" multiple class="hidden" onchange="App.handleFlashcardJsonFiles(this.files)" />
         </label>
         <textarea id="ifc-raw" rows="6" placeholder='{"assunto":"Protocolo","flashcards":[{"frente":"Pergunta...","verso":"Resposta...","bizu":"Opcional"}]}' class="w-full p-3 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-mono"></textarea>
         <button type="button" onclick="App.saveFlashcardsFromJsonModal()" class="w-full py-3 rounded-2xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-black shadow">✅ Salvar Flashcards na Base Oficial</button>
       </div>
     `);
+  },
+
+  updateImportFcAssuntos(discId) {
+    const dl = document.getElementById('ifc-assunto-list');
+    if (!dl) return;
+    const assuntos = this.getSafeDisciplineAssuntos(discId);
+    dl.innerHTML = assuntos.map((a) => `<option value="${escHtml(a)}"></option>`).join('');
+  },
+
+  async handleFlashcardJsonFiles(fileList) {
+    if (!isAdminUser()) return;
+    const files = Array.from(fileList || []).filter((f) => f.name.toLowerCase().endsWith('.json'));
+    if (!files.length) return;
+    try {
+      const selectedDiscId = resolveCanonicalDisciplineId(document.getElementById('ifc-disc')?.value || this.fcSelectedDiscId || '');
+      const selectedAssunto = (document.getElementById('ifc-assunto')?.value || '').trim();
+      let totalCount = 0;
+
+      for (const file of files) {
+        const txt = await file.text();
+        const parsed = JSON.parse(txt);
+        const linkedTrail = this.resolveTrailFromHint(
+          parsed?.trilhaId || parsed?.trailId || parsed?.trilhaNumero || file.name,
+          ''
+        );
+        const discId = selectedDiscId || resolveCanonicalDisciplineId(linkedTrail?.disciplineId || '');
+        const assunto = selectedAssunto || parsed?.assunto || (linkedTrail ? getTrailAssunto(linkedTrail) : '') || 'Geral';
+        totalCount += this.importFlashcardsFromParsed(parsed, { disciplineId: discId, assunto });
+      }
+
+      if (!totalCount) throw new Error('Nenhum flashcard válido encontrado nos arquivos.');
+      persistState(true, true);
+      Modal.close();
+      showToast(`✅ ${totalCount} flashcard(s) importado(s) para a disciplina selecionada!`, 'success');
+      this.render();
+    } catch (e) {
+      showToast('Erro ao importar flashcards: ' + e.message, 'error');
+    }
   },
 
   saveFlashcardsFromJsonModal() {
@@ -2098,9 +2310,16 @@ const App = {
       const raw = (document.getElementById('ifc-raw')?.value || '').trim();
       if (!raw) throw new Error('Cole o JSON de flashcards.');
       const parsed = JSON.parse(raw);
-      const defaultDiscId = document.getElementById('ifc-disc')?.value || '';
-      const defaultAssunto = (document.getElementById('ifc-assunto')?.value || '').trim() || 'Geral';
-      const count = this.importFlashcardsFromParsed(parsed, { disciplineId: defaultDiscId, assunto: defaultAssunto });
+      const selectedDiscId = resolveCanonicalDisciplineId(document.getElementById('ifc-disc')?.value || this.fcSelectedDiscId || '');
+      const selectedAssunto = (document.getElementById('ifc-assunto')?.value || '').trim();
+      const linkedTrail = this.resolveTrailFromHint(
+        parsed?.trilhaId || parsed?.trailId || parsed?.trilhaNumero || '',
+        ''
+      );
+      const discId = selectedDiscId || resolveCanonicalDisciplineId(linkedTrail?.disciplineId || '');
+      const assunto = selectedAssunto || parsed?.assunto || (linkedTrail ? getTrailAssunto(linkedTrail) : '') || 'Geral';
+
+      const count = this.importFlashcardsFromParsed(parsed, { disciplineId: discId, assunto });
       if (!count) throw new Error('Nenhum flashcard válido encontrado no JSON.');
       persistState(true, true);
       Modal.close();
@@ -2115,9 +2334,25 @@ const App = {
     const collected = [];
     const extractFrom = (obj, parentDefaults) => {
       if (!obj || typeof obj !== 'object') return;
+      const linkedTrail = this.resolveTrailFromHint(
+        obj.trilhaId || obj.trailId || obj.trilhaNumero || '',
+        ''
+      );
+      const rawDisc = parentDefaults.disciplineId
+        || linkedTrail?.disciplineId
+        || obj.disciplinaId
+        || obj.disciplineId
+        || resolveDisciplineIdFromHint(obj.disciplina || obj.materia)
+        || '';
+      const resolvedDisc = resolveCanonicalDisciplineId(rawDisc);
+      const resolvedAssunto = parentDefaults.assunto
+        || obj.assunto
+        || (linkedTrail ? getTrailAssunto(linkedTrail) : '')
+        || 'Geral';
+
       const localDefaults = {
-        disciplineId: obj.disciplinaId || obj.disciplineId || resolveDisciplineIdFromHint(obj.disciplina || obj.materia) || parentDefaults.disciplineId || '',
-        assunto: obj.assunto || parentDefaults.assunto || 'Geral'
+        disciplineId: resolvedDisc,
+        assunto: resolvedAssunto
       };
       if (Array.isArray(obj.flashcards)) {
         collected.push(...ApostilaParser.normalizeFlashcards(obj.flashcards, localDefaults));
@@ -2138,15 +2373,17 @@ const App = {
 
     const catMap = new Map(state.adminFlashcardsCatalog.map((c) => [String(c.id), c]));
     const usrMap = new Map(state.userFlashcards.map((c) => [String(c.id), c]));
+    const forcedDisc = defaults.disciplineId ? resolveCanonicalDisciplineId(defaults.disciplineId) : '';
     collected.forEach((fc) => {
-      catMap.set(String(fc.id), fc);
-      usrMap.set(String(fc.id), { ...fc, source: 'admin_catalog' });
+      const targetDisc = forcedDisc || resolveCanonicalDisciplineId(fc.disciplineId);
+      const forcedFc = targetDisc ? { ...fc, disciplineId: targetDisc } : fc;
+      catMap.set(String(forcedFc.id), forcedFc);
+      usrMap.set(String(forcedFc.id), { ...forcedFc, source: 'admin_catalog' });
     });
     state.adminFlashcardsCatalog = Array.from(catMap.values());
     state.userFlashcards = Array.from(usrMap.values());
     return collected.length;
   },
-
   // =======================================================================
   // AÇÕES DE TRILHAS, QUESTÕES E DISCIPLINAS
   // =======================================================================
@@ -2189,8 +2426,10 @@ const App = {
 
   confirmClearDiscTrailQuestions(discId) {
     if (!isAdminUser()) return;
-    const d = getDiscipline(discId);
-    const list = state.trails.filter((t) => t.disciplineId === discId);
+    const canonDiscId = resolveCanonicalDisciplineId(discId);
+    const { idToCanonical } = getCanonicalDisciplineMap('all');
+    const d = getDiscipline(canonDiscId);
+    const list = state.trails.filter((t) => (idToCanonical.get(String(t.disciplineId)) || String(t.disciplineId)) === canonDiscId);
     const totalQ = list.reduce((sum, t) => sum + Player.getTrailQuestions(t).length, 0);
     if (!totalQ) { showToast('Não há questões nas trilhas desta matéria.', 'warn'); return; }
     Modal.open(`
@@ -2203,7 +2442,7 @@ const App = {
           Remover todas as <strong>${totalQ} questão(ões)</strong> das trilhas de <strong>"${escHtml(d.short)}"</strong>? As teorias continuarão intactas.
         </p>
         <div class="flex gap-2">
-          <button type="button" onclick="App.clearDiscTrailQuestions('${discId}'); Modal.close();" class="flex-1 py-2.5 rounded-xl bg-amber-500 text-slate-950 text-xs font-black">Confirmar Limpeza</button>
+          <button type="button" onclick="App.clearDiscTrailQuestions('${canonDiscId}'); Modal.close();" class="flex-1 py-2.5 rounded-xl bg-amber-500 text-slate-950 text-xs font-black">Confirmar Limpeza</button>
           <button type="button" onclick="Modal.close()" class="px-4 py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-bold">Cancelar</button>
         </div>
       </div>
@@ -2212,7 +2451,9 @@ const App = {
 
   clearDiscTrailQuestions(discId) {
     if (!isAdminUser()) return;
-    const list = state.trails.filter((t) => t.disciplineId === discId);
+    const canonDiscId = resolveCanonicalDisciplineId(discId);
+    const { idToCanonical } = getCanonicalDisciplineMap('all');
+    const list = state.trails.filter((t) => (idToCanonical.get(String(t.disciplineId)) || String(t.disciplineId)) === canonDiscId);
     const removedIds = new Set();
     list.forEach((t) => {
       (t.questions || []).forEach((q) => removedIds.add(String(q.id)));
@@ -2289,7 +2530,7 @@ const App = {
   normalizeQuestionList(rawItems, defaults = {}) {
     const letterMap = { A: 0, B: 1, C: 2, D: 3, E: 4 };
     const defaultTrailTitle = defaults.trailTitle || '';
-    const defaultDiscId = defaults.disciplineId || '';
+    const defaultDiscId = defaults.disciplineId ? resolveCanonicalDisciplineId(defaults.disciplineId) : '';
     const defaultTrailId = defaults.trailId || '';
     const defaultAssunto = defaults.assunto || '';
 
@@ -2310,7 +2551,8 @@ const App = {
         throw new Error(`Questão #${idx + 1}: "respostaCorreta" inválida.`);
       }
 
-      const resolvedDiscId = q.disciplinaId || q.disciplineId || resolveDisciplineIdFromHint(q.disciplina || q.materia) || defaultDiscId;
+      const rawDisc = q.disciplinaId || q.disciplineId || resolveDisciplineIdFromHint(q.disciplina || q.materia) || defaultDiscId;
+      const resolvedDiscId = rawDisc ? resolveCanonicalDisciplineId(rawDisc) : '';
       const assuntoStr = String(q.assunto || q.topicoRef || defaultAssunto || defaultTrailTitle || 'Geral').trim();
       const cargosArr = normalizeRolesArray(q.cargo || q.cargos || defaults.cargo || 'all');
       const diffNorm = normalizeDifficulty(q.dificuldade || defaults.dificuldade || 'medio');
@@ -2340,9 +2582,10 @@ const App = {
     const pushFromObj = (obj, parentHint = '') => {
       if (!obj || typeof obj !== 'object') return;
       const hint = obj.trilhaId || obj.trailId || obj.trilhaNumero || obj.numero || obj.title || parentHint || '';
+      const rawDisc = obj.disciplinaId || obj.disciplineId || resolveDisciplineIdFromHint(obj.disciplina || obj.materia);
       const meta = {
         cargo: obj.cargo || obj.cargos,
-        disciplinaId: obj.disciplinaId || obj.disciplineId || resolveDisciplineIdFromHint(obj.disciplina || obj.materia),
+        disciplinaId: rawDisc ? resolveCanonicalDisciplineId(rawDisc) : '',
         assunto: obj.assunto,
         dificuldade: obj.dificuldade
       };
@@ -2443,12 +2686,13 @@ const App = {
 
     const summary = [];
     grouped.forEach(({ trail, rawQs }) => {
+      const canonDisc = resolveCanonicalDisciplineId(trail.disciplineId);
       const normalized = this.normalizeQuestionList(rawQs, {
         trailTitle: trail.title,
-        disciplineId: trail.disciplineId,
+        disciplineId: canonDisc,
         trailId: trail.id,
         assunto: getTrailAssunto(trail)
-      }).map((item) => ({ ...item, trailId: trail.id }));
+      }).map((item) => ({ ...item, trailId: trail.id, disciplinaId: canonDisc, disciplineId: canonDisc }));
 
       const baseList = appendMode ? [...(trail.questions || [])] : [];
       const seenKeys = new Set(baseList.map((eq) => String(eq.enunciado || '').trim().toLowerCase()));
@@ -2477,8 +2721,9 @@ const App = {
     });
 
     if (bankOnlyRaw.length > 0) {
+      const fallbackDisc = resolveCanonicalDisciplineId(this.importDestDisc || getCanonicalDisciplineMap('all').canonicalDisciplines?.[0]?.id || '');
       const normalizedBank = this.normalizeQuestionList(bankOnlyRaw, {
-        disciplineId: this.importDestDisc || state.customDisciplines?.[0]?.id || ''
+        disciplineId: fallbackDisc
       }).map((item) => ({ ...item, trailId: '' }));
       this.upsertBankQuestions(normalizedBank);
       summary.push({
@@ -2510,12 +2755,13 @@ const App = {
       }
 
       const appendMode = document.querySelector('input[name="tq-mode"]:checked')?.value === 'append';
+      const fallbackDisc = resolveCanonicalDisciplineId(this.importDestDisc || getCanonicalDisciplineMap('all').canonicalDisciplines?.[0]?.id || '');
       let totalQr = 0;
       let totalFc = 0;
       parsedDocs.forEach(({ parsed, hint }) => {
         totalQr += this.applyTrailExtrasFromParsed(parsed, defaultTrailId || hint, appendMode);
         totalFc += this.importFlashcardsFromParsed(parsed, {
-          disciplineId: this.importDestDisc || state.customDisciplines?.[0]?.id || ''
+          disciplineId: fallbackDisc
         });
       });
 
@@ -2580,12 +2826,26 @@ const App = {
   // ABA 4: SIMULADOS & QUESTÕES
   // =======================================================================
   getFilteredBankQuestions() {
-    return QuestionBankIndex.query({
+    const filterDisc = this.bankFilterDisc && this.bankFilterDisc !== 'all'
+      ? resolveCanonicalDisciplineId(this.bankFilterDisc)
+      : 'all';
+    const { idToCanonical } = getCanonicalDisciplineMap('all');
+    const rawList = QuestionBankIndex.query({
       role: this.bankFilterRole,
-      disciplineId: this.bankFilterDisc,
-      assunto: this.bankFilterAssunto,
+      disciplineId: 'all',
+      assunto: 'all',
       dificuldade: this.bankFilterDiff,
       search: this.bankSearchTerm
+    });
+    return rawList.filter((q) => {
+      if (filterDisc !== 'all') {
+        const qCanon = idToCanonical.get(String(q.disciplinaId || q.disciplineId || '')) || String(q.disciplinaId || q.disciplineId || '');
+        if (qCanon !== filterDisc) return false;
+      }
+      if (this.bankFilterAssunto && this.bankFilterAssunto !== 'all') {
+        if (String(q.assunto || q.topicoRef || '').trim() !== this.bankFilterAssunto) return false;
+      }
+      return true;
     });
   },
 
@@ -2598,7 +2858,7 @@ const App = {
   createExamFromFilteredBank() {
     const pool = this.getFilteredBankQuestions();
     if (!pool.length) { showToast('Nenhuma questão encontrada com os filtros atuais para gerar simulado.', 'warn'); return; }
-    const discName = this.bankFilterDisc !== 'all' ? getDiscipline(this.bankFilterDisc).short : 'Todas as Matérias';
+    const discName = this.bankFilterDisc !== 'all' ? getDiscipline(resolveCanonicalDisciplineId(this.bankFilterDisc)).short : 'Todas as Matérias';
     const assuntoLabel = this.bankFilterAssunto !== 'all' ? ` • ${this.bankFilterAssunto}` : '';
     const diffLabel = this.bankFilterDiff !== 'all' ? ` • ${getDifficultyBadge(this.bankFilterDiff).label}` : '';
     const roleCode = this.bankFilterRole === 'ag_adm' ? 'AGENTE_ADMINISTRATIVO' : this.bankFilterRole === 'ace' ? 'AGENTE_COMBATE_ENDEMIAS' : 'GERAL';
@@ -2625,7 +2885,7 @@ const App = {
   viewRevisoes() {
     const dueAll = SRSEngine.getDueQuestions(false);
     const duePrio = SRSEngine.getDueQuestions(true);
-    const discs = getAllDisciplines(this.bankFilterRole !== 'all' ? this.bankFilterRole : 'all');
+    const { canonicalDisciplines: discs } = getCanonicalDisciplineMap(this.bankFilterRole !== 'all' ? this.bankFilterRole : 'all');
     const assuntos = QuestionBankIndex.getAssuntos(this.bankFilterDisc, this.bankFilterRole);
     const filteredBank = this.getFilteredBankQuestions();
 
@@ -2698,7 +2958,7 @@ const App = {
                 ? '<p class="text-xs text-slate-400 py-4 text-center">Nenhuma questão corresponde aos filtros selecionados.</p>'
                 : filteredBank.slice(0, 40).map((q) => {
                   const dId = q.disciplinaId || q.disciplineId || '';
-                  const discShort = dId ? getDiscipline(dId).short : 'Sem matéria';
+                  const discShort = dId ? getDiscipline(resolveCanonicalDisciplineId(dId)).short : 'Sem matéria';
                   const diffBadge = getDifficultyBadge(q.dificuldade);
                   return `
                     <div class="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/70 dark:border-slate-700/60 text-xs space-y-1">
@@ -2853,7 +3113,7 @@ const App = {
   viewAjustes() {
     const intensive = isIntensiveMode();
     const admin = isAdminUser();
-    const discs = getAllDisciplines('all');
+    const { canonicalDisciplines: discs } = getCanonicalDisciplineMap('all');
     if (!this.importDestDisc && discs.length) this.importDestDisc = discs[0].id;
     const draft = this.importDraft;
     const summary = this.batchSummary;
@@ -3023,9 +3283,10 @@ const App = {
       const parsed = JSON.parse(raw);
       const entries = this.extractQuestionsFromParsedPayload(parsed);
       const appendMode = !!document.getElementById('batch-json-append')?.checked;
+      const fallbackDisc = resolveCanonicalDisciplineId(this.importDestDisc || getCanonicalDisciplineMap('all').canonicalDisciplines?.[0]?.id || '');
       const totalQr = this.applyTrailExtrasFromParsed(parsed, '', appendMode);
       const totalFc = this.importFlashcardsFromParsed(parsed, {
-        disciplineId: this.importDestDisc || state.customDisciplines?.[0]?.id || ''
+        disciplineId: fallbackDisc
       });
       const res = this.routeAndMergeBatchPayloads(entries, '', appendMode);
 
@@ -3056,7 +3317,9 @@ const App = {
 
   async handleDocxFiles(fileList) {
     if (!isAdminUser()) { showToast('🔒 Acesso restrito ao Administrador.', 'error'); return; }
-    if (!this.importDestDisc && state.customDisciplines.length) this.importDestDisc = state.customDisciplines[0].id;
+    const { canonicalDisciplines: allCanon } = getCanonicalDisciplineMap('all');
+    if (!this.importDestDisc && allCanon.length) this.importDestDisc = allCanon[0].id;
+    this.importDestDisc = resolveCanonicalDisciplineId(this.importDestDisc);
     if (!this.importDestDisc) { showToast('Crie ou selecione uma matéria de destino antes de importar.', 'warn'); return; }
     const files = Array.from(fileList || []).filter((f) => f.name.toLowerCase().endsWith('.docx'));
     if (!files.length) { showToast('Selecione ao menos um arquivo .docx válido.', 'error'); return; }
@@ -3084,7 +3347,9 @@ const App = {
 
   parseManualText() {
     if (!isAdminUser()) { showToast('🔒 Acesso restrito ao Administrador.', 'error'); return; }
-    if (!this.importDestDisc && state.customDisciplines.length) this.importDestDisc = state.customDisciplines[0].id;
+    const { canonicalDisciplines: allCanon } = getCanonicalDisciplineMap('all');
+    if (!this.importDestDisc && allCanon.length) this.importDestDisc = allCanon[0].id;
+    this.importDestDisc = resolveCanonicalDisciplineId(this.importDestDisc);
     if (!this.importDestDisc) { showToast('Crie ou selecione uma matéria de destino antes de processar.', 'warn'); return; }
     const txt = (document.getElementById('manual-theory-text')?.value || '').trim();
     if (txt) { this.importDraft = ApostilaParser.parse(txt, this.importDestDisc, this.importSplitLarge, false, this.importDestAssunto); this.render(); }
@@ -3099,6 +3364,7 @@ const App = {
     for (let i = 0; i < chosen.length; i++) {
       const t = { ...chosen[i] }; delete t.selected;
       if (progEl) progEl.textContent = `⏳ Salvando trilha ${i + 1} de ${chosen.length}: ${t.title}...`;
+      t.disciplineId = resolveCanonicalDisciplineId(t.disciplineId || this.importDestDisc);
       t.questions = [];
       t.quickReview = t.quickReview || [];
       state.trails.push(t);
@@ -3106,7 +3372,7 @@ const App = {
     this.importDraft = null;
     persistState(true, true);
     showToast(`${chosen.length} trilha(s) adicionada(s)!`, 'success');
-    this.selectedDiscId = this.importDestDisc;
+    this.selectedDiscId = resolveCanonicalDisciplineId(this.importDestDisc);
     this.setTab('trilhas');
   },
 
@@ -3190,8 +3456,10 @@ const App = {
 
   confirmDeleteAllTrailsInDisc(discId) {
     if (!isAdminUser()) return;
-    const d = getDiscipline(discId);
-    const list = state.trails.filter((t) => t.disciplineId === discId);
+    const canonDiscId = resolveCanonicalDisciplineId(discId);
+    const { idToCanonical } = getCanonicalDisciplineMap('all');
+    const d = getDiscipline(canonDiscId);
+    const list = state.trails.filter((t) => (idToCanonical.get(String(t.disciplineId)) || String(t.disciplineId)) === canonDiscId);
     if (!list.length) { showToast('Não há trilhas nesta matéria.', 'warn'); return; }
     Modal.open(`
       <div class="space-y-4">
@@ -3203,7 +3471,7 @@ const App = {
           Deseja excluir <strong>todas as ${list.length} trilha(s)</strong> da matéria <strong>"${escHtml(d.short)}"</strong>?
         </p>
         <div class="flex gap-2">
-          <button type="button" onclick="App.deleteAllTrailsInDisc('${discId}'); Modal.close();" class="flex-1 py-2.5 rounded-xl bg-rose-600 text-white text-xs font-black">Confirmar Exclusão</button>
+          <button type="button" onclick="App.deleteAllTrailsInDisc('${canonDiscId}'); Modal.close();" class="flex-1 py-2.5 rounded-xl bg-rose-600 text-white text-xs font-black">Confirmar Exclusão</button>
           <button type="button" onclick="Modal.close()" class="px-4 py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-bold">Cancelar</button>
         </div>
       </div>
@@ -3212,7 +3480,9 @@ const App = {
 
   deleteAllTrailsInDisc(discId) {
     if (!isAdminUser()) return;
-    const toRemove = state.trails.filter((t) => t.disciplineId === discId);
+    const canonDiscId = resolveCanonicalDisciplineId(discId);
+    const { idToCanonical } = getCanonicalDisciplineMap('all');
+    const toRemove = state.trails.filter((t) => (idToCanonical.get(String(t.disciplineId)) || String(t.disciplineId)) === canonDiscId);
     if (!toRemove.length) return;
     const qIds = new Set();
     toRemove.forEach((t) => {
@@ -3221,7 +3491,7 @@ const App = {
     });
     state.errors = (state.errors || []).filter((id) => !qIds.has(String(id)));
     qIds.forEach((qid) => delete state.srs[qid]);
-    state.trails = state.trails.filter((t) => t.disciplineId !== discId);
+    state.trails = state.trails.filter((t) => (idToCanonical.get(String(t.disciplineId)) || String(t.disciplineId)) !== canonDiscId);
     persistState(true, true);
     showToast(`${toRemove.length} trilha(s) removida(s).`, 'info');
     this.render();
@@ -3229,7 +3499,8 @@ const App = {
 
   confirmDeleteDiscipline(discId) {
     if (!isAdminUser()) return;
-    const d = getDiscipline(discId);
+    const canonDiscId = resolveCanonicalDisciplineId(discId);
+    const d = getDiscipline(canonDiscId);
     Modal.open(`
       <div class="space-y-4">
         <div class="flex items-center justify-between">
@@ -3240,7 +3511,7 @@ const App = {
           Excluir a matéria <strong>"${escHtml(d.short)}"</strong> e todas as trilhas vinculadas a ela?
         </p>
         <div class="flex gap-2">
-          <button type="button" onclick="App.deleteCustomDiscipline('${discId}'); Modal.close();" class="flex-1 py-2.5 rounded-xl bg-rose-600 text-white text-xs font-black">Excluir Matéria</button>
+          <button type="button" onclick="App.deleteCustomDiscipline('${canonDiscId}'); Modal.close();" class="flex-1 py-2.5 rounded-xl bg-rose-600 text-white text-xs font-black">Excluir Matéria</button>
           <button type="button" onclick="Modal.close()" class="px-4 py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-bold">Cancelar</button>
         </div>
       </div>
@@ -3249,20 +3520,31 @@ const App = {
 
   deleteCustomDiscipline(id) {
     if (!isAdminUser()) return;
-    this.deleteAllTrailsInDisc(id);
-    state.customDisciplines = (state.customDisciplines || []).filter((d) => d.id !== id);
-    state.edital = (state.edital || []).filter((e) => e.disciplineId !== id);
-    if (this.selectedDiscId === id) this.selectedDiscId = null;
+    const canonDiscId = resolveCanonicalDisciplineId(id);
+    const { idToCanonical } = getCanonicalDisciplineMap('all');
+    const matchingIds = new Set([canonDiscId]);
+    idToCanonical.forEach((canon, origId) => {
+      if (canon === canonDiscId) matchingIds.add(origId);
+    });
+    this.deleteAllTrailsInDisc(canonDiscId);
+    state.customDisciplines = (state.customDisciplines || []).filter((d) => !matchingIds.has(String(d.id)));
+    state.edital = (state.edital || []).filter((e) => !matchingIds.has(String(e.disciplineId)));
+    if (matchingIds.has(String(this.selectedDiscId))) this.selectedDiscId = null;
+    if (matchingIds.has(String(this.fcSelectedDiscId))) this.fcSelectedDiscId = null;
     persistState(true, true);
     showToast('Matéria removida.', 'info');
     this.render();
   },
 
   exportDisciplineTrailsJson(discId) {
-    const d = getDiscipline(discId);
-    const list = state.trails.filter((t) => t.disciplineId === discId).sort((a, b) => (a.order || 0) - (b.order || 0));
+    const canonDiscId = resolveCanonicalDisciplineId(discId);
+    const { idToCanonical } = getCanonicalDisciplineMap('all');
+    const d = getDiscipline(canonDiscId);
+    const list = state.trails
+      .filter((t) => (idToCanonical.get(String(t.disciplineId)) || String(t.disciplineId)) === canonDiscId)
+      .sort((a, b) => (a.order || 0) - (b.order || 0));
     if (!list.length) { showToast('Não há trilhas nesta matéria para exportar.', 'warn'); return; }
-    const slug = (d.short || discId).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '');
+    const slug = (d.short || canonDiscId).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '');
     const payload = {
       discipline: { id: d.id, short: d.short, name: d.name, roles: getDisciplineRoles(d) },
       exportedAt: new Date().toISOString(),
@@ -3272,7 +3554,7 @@ const App = {
     const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
-    a.download = `trilhapg_${slug || discId}_${todayISO(0)}.json`;
+    a.download = `trilhapg_${slug || canonDiscId}_${todayISO(0)}.json`;
     a.click();
     URL.revokeObjectURL(a.href);
     showToast(`${list.length} trilha(s) de "${d.short}" exportadas em JSON!`, 'success');
@@ -3285,7 +3567,8 @@ const App = {
       const list = Array.isArray(parsed) ? parsed : (Array.isArray(parsed.trails) ? parsed.trails : [parsed]);
       list.forEach((item) => {
         if (!item.title || !Array.isArray(item.sections)) throw new Error('JSON inválido para trilha.');
-        const destId = item.disciplineId || this.importDestDisc || state.customDisciplines?.[0]?.id || '';
+        const rawDisc = item.disciplineId || this.importDestDisc || getCanonicalDisciplineMap('all').canonicalDisciplines?.[0]?.id || '';
+        const destId = resolveCanonicalDisciplineId(rawDisc);
         const trailId = item.id || uid('tr_json');
         const assunto = item.assunto || item.title;
         const normQs = Array.isArray(item.questions)
@@ -3404,16 +3687,34 @@ const App = {
     if (!isAdminUser()) return;
     const short = (document.getElementById('nd-short')?.value || '').trim();
     if (!short) return;
+    const name = (document.getElementById('nd-name')?.value || '').trim() || short;
     const roles = [];
     if (document.getElementById('nd-role-adm')?.checked) roles.push('ag_adm');
     if (document.getElementById('nd-role-ace')?.checked) roles.push('ace');
+    const cleanRoles = roles.length ? roles : ['ag_adm', 'ace'];
+
+    const existing = (state.customDisciplines || []).find(
+      (d) => normalizeDisciplineKey(d.short || d.name) === normalizeDisciplineKey(short || name)
+    );
+    if (existing) {
+      const merged = new Set([...(Array.isArray(existing.roles) ? existing.roles : ['ag_adm', 'ace']), ...cleanRoles]);
+      existing.roles = Array.from(merged);
+      if (name.length > (existing.name || '').length) existing.name = name;
+      this.importDestDisc = existing.id;
+      persistState(true, true);
+      Modal.close();
+      showToast('Disciplina já existia: cargos e dados unificados!', 'success');
+      this.render();
+      return;
+    }
+
     const id = uid('disc');
     state.customDisciplines.push({
       id,
       short,
-      name: (document.getElementById('nd-name')?.value || '').trim() || short,
+      name,
       icon: '📘',
-      roles: roles.length ? roles : ['ag_adm', 'ace']
+      roles: cleanRoles
     });
     this.importDestDisc = id;
     persistState(true, true);
@@ -3423,7 +3724,8 @@ const App = {
 
   openEditDisciplineModal(discId) {
     if (!isAdminUser()) { showToast('🔒 Acesso restrito ao Administrador.', 'error'); return; }
-    const d = getDiscipline(discId);
+    const canonDiscId = resolveCanonicalDisciplineId(discId);
+    const d = getDiscipline(canonDiscId);
     if (!d || !d.id) return;
     const roles = getDisciplineRoles(d);
     Modal.open(`
@@ -3451,7 +3753,8 @@ const App = {
 
   saveEditedDiscipline(discId) {
     if (!isAdminUser()) return;
-    const target = (state.customDisciplines || []).find((x) => x.id === discId);
+    const canonDiscId = resolveCanonicalDisciplineId(discId);
+    const target = (state.customDisciplines || []).find((x) => x.id === canonDiscId);
     if (!target) return;
     const short = (document.getElementById('ed-short')?.value || '').trim();
     if (!short) { showToast('Informe o nome curto da disciplina.', 'warn'); return; }
@@ -3465,10 +3768,10 @@ const App = {
     target.roles = cleanRoles;
 
     (state.edital || []).forEach((ed) => {
-      if (ed.disciplineId === discId) ed.cargo = cleanRoles;
+      if (resolveCanonicalDisciplineId(ed.disciplineId) === canonDiscId) ed.cargo = cleanRoles;
     });
     (state.questionBank || []).forEach((q) => {
-      if ((q.disciplinaId || q.disciplineId) === discId) q.cargo = cleanRoles;
+      if (resolveCanonicalDisciplineId(q.disciplinaId || q.disciplineId) === canonDiscId) q.cargo = cleanRoles;
     });
 
     persistState(true, true);
