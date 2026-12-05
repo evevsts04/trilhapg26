@@ -2669,6 +2669,152 @@ const App = {
     state.questionBank = Array.from(byId.values());
   },
 
+  importQuestionBankItemsFromParsed(parsed, fallbackDiscId = '') {
+    const rawItems = [];
+
+    const collect = (node, inheritedMeta = {}) => {
+      if (!node) return;
+      if (Array.isArray(node)) {
+        node.forEach((entry) => {
+          if (entry && typeof entry === 'object' && entry.enunciado) {
+            rawItems.push({ ...inheritedMeta, ...entry });
+          } else {
+            collect(entry, inheritedMeta);
+          }
+        });
+        return;
+      }
+      if (typeof node === 'object') {
+        const nextMeta = {
+          cargo: node.cargo || node.cargos || inheritedMeta.cargo,
+          disciplina: node.disciplina || node.materia || inheritedMeta.disciplina,
+          disciplinaId: node.disciplinaId || node.disciplineId || inheritedMeta.disciplinaId,
+          assunto: node.assunto || inheritedMeta.assunto,
+          dificuldade: node.dificuldade || inheritedMeta.dificuldade
+        };
+        ['questoesObjetivas', 'questoes', 'questions', 'lote'].forEach((key) => {
+          if (Array.isArray(node[key])) collect(node[key], nextMeta);
+        });
+      }
+    };
+
+    collect(parsed, {});
+    if (!rawItems.length) return 0;
+
+    const canonFallback = fallbackDiscId
+      ? resolveCanonicalDisciplineId(fallbackDiscId)
+      : resolveCanonicalDisciplineId(this.bankFilterDisc !== 'all' ? this.bankFilterDisc : (this.importDestDisc || ''));
+
+    const normalized = this.normalizeQuestionList(rawItems, {
+      disciplineId: canonFallback
+    }).map((item) => ({
+      ...item,
+      id: item.id || uid('qb'),
+      trailId: ''
+    }));
+
+    if (!Array.isArray(state.questionBank)) state.questionBank = [];
+    const byKey = new Map();
+
+    state.questionBank.forEach((existing) => {
+      const dedupKey = `${String(existing.enunciado || '').trim().toLowerCase()}|${String(existing.assunto || '').trim().toLowerCase()}`;
+      byKey.set(dedupKey, { ...existing, trailId: '' });
+    });
+
+    let addedOrUpdated = 0;
+    normalized.forEach((nq) => {
+      const dedupKey = `${String(nq.enunciado || '').trim().toLowerCase()}|${String(nq.assunto || '').trim().toLowerCase()}`;
+      byKey.set(dedupKey, nq);
+      addedOrUpdated++;
+    });
+
+    state.questionBank = Array.from(byKey.values());
+    return addedOrUpdated;
+  },
+
+  async handleQuestionBankJsonFiles(fileList) {
+    if (!isAdminUser()) {
+      showToast('🔒 Acesso restrito ao Administrador.', 'error');
+      return;
+    }
+    const files = Array.from(fileList || []).filter((f) => f.name.toLowerCase().endsWith('.json'));
+    if (!files.length) return;
+    try {
+      let total = 0;
+      for (const file of files) {
+        const parsed = JSON.parse(await file.text());
+        total += this.importQuestionBankItemsFromParsed(parsed);
+      }
+      if (!total) throw new Error('Nenhuma questão válida encontrada nos arquivos JSON.');
+      this.bankFilterDisc = 'all';
+      this.bankFilterAssunto = 'all';
+      persistState(true, true);
+      showToast(`✅ ${total} questão(ões) adicionada(s) ao Banco de Questões!`, 'success');
+      this.render();
+    } catch (e) {
+      showToast('Erro ao importar JSON no banco: ' + e.message, 'error');
+    }
+  },
+
+  importQuestionBankFromTextarea() {
+    if (!isAdminUser()) {
+      showToast('🔒 Acesso restrito ao Administrador.', 'error');
+      return;
+    }
+    try {
+      const raw = (document.getElementById('qb-json-raw')?.value || '').trim();
+      if (!raw) throw new Error('Cole o JSON de questões primeiro.');
+      const parsed = JSON.parse(raw);
+      const total = this.importQuestionBankItemsFromParsed(parsed);
+      if (!total) throw new Error('Nenhuma questão válida encontrada no JSON.');
+      this.bankFilterDisc = 'all';
+      this.bankFilterAssunto = 'all';
+      persistState(true, true);
+      showToast(`✅ ${total} questão(ões) importada(s) para o Banco de Questões!`, 'success');
+      this.render();
+    } catch (e) {
+      showToast('Erro no JSON do banco: ' + e.message, 'error');
+    }
+  },
+
+  confirmClearQuestionBank() {
+    if (!isAdminUser()) {
+      showToast('🔒 Acesso restrito ao Administrador.', 'error');
+      return;
+    }
+    const count = Array.isArray(state.questionBank) ? state.questionBank.length : 0;
+    Modal.open(`
+      <div class="space-y-4">
+        <div class="flex items-center justify-between">
+          <h3 class="font-black text-base text-rose-600">🧹 Limpar Banco de Questões</h3>
+          <button type="button" onclick="Modal.close()" class="text-slate-400 font-bold">✕</button>
+        </div>
+        <p class="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+          Deseja remover <strong>${count} questão(ões)</strong> do <strong>Banco de Questões</strong>? As trilhas teóricas e questões exclusivas de cada trilha não serão alteradas.
+        </p>
+        <div class="flex gap-2">
+          <button type="button" onclick="App.clearQuestionBank(); Modal.close();" class="flex-1 py-2.5 rounded-xl bg-rose-600 text-white text-xs font-black">Limpar Banco</button>
+          <button type="button" onclick="Modal.close()" class="px-4 py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-bold">Cancelar</button>
+        </div>
+      </div>
+    `);
+  },
+
+  clearQuestionBank() {
+    if (!isAdminUser()) return;
+    const bankIds = new Set((state.questionBank || []).map((q) => String(q.id)));
+    state.questionBank = [];
+    state.errors = (state.errors || []).filter((id) => !bankIds.has(String(id)));
+    bankIds.forEach((qid) => {
+      if (state.srs) delete state.srs[qid];
+    });
+    this.bankFilterAssunto = 'all';
+    persistState(true, true);
+    rebuildQuestionBank();
+    showToast('Banco de Questões limpo! Trilhas preservadas.', 'info');
+    this.render();
+  },
+
   routeAndMergeBatchPayloads(entriesWithHints, defaultTrailId = '', appendMode = false) {
     const grouped = new Map();
     const bankOnlyRaw = [];
@@ -2894,7 +3040,7 @@ const App = {
         <div class="flex flex-wrap gap-1.5 bg-white dark:bg-slate-900 p-1.5 rounded-2xl border border-slate-200 dark:border-slate-800 w-fit">
           <button type="button" onclick="App.revSubTab='simulados'; App.render();" class="px-3.5 py-2 rounded-xl text-xs font-extrabold ${this.revSubTab === 'simulados' ? 'bg-indigo-600 text-white' : 'text-slate-500'}">🏆 Simulados &amp; Cartão Bolhas</button>
           <button type="button" onclick="App.revSubTab='due'; App.render();" class="px-3.5 py-2 rounded-xl text-xs font-extrabold ${this.revSubTab === 'due' ? 'bg-indigo-600 text-white' : 'text-slate-500'}">🔄 Revisões SRS (${dueAll.length})</button>
-          <button type="button" onclick="App.revSubTab='bank'; App.render();" class="px-3.5 py-2 rounded-xl text-xs font-extrabold ${this.revSubTab === 'bank' ? 'bg-indigo-600 text-white' : 'text-slate-500'}">📚 Banco de Questões (${questionBankCache.length})</button>
+          <button type="button" onclick="App.revSubTab='bank'; App.render();" class="px-3.5 py-2 rounded-xl text-xs font-extrabold ${this.revSubTab === 'bank' ? 'bg-indigo-600 text-white' : 'text-slate-500'}">📚 Banco de Questões (${(state.questionBank || []).length})</button>
         </div>
 
         ${this.revSubTab === 'simulados' ? this.renderSimuladosSubTab() : ''}
@@ -2914,6 +3060,27 @@ const App = {
 
         ${this.revSubTab === 'bank' ? `
           <div class="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 p-5 space-y-4">
+            ${isAdminUser() ? `
+              <div class="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 space-y-2.5">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                  <span class="text-xs font-black text-slate-700 dark:text-slate-200">📥 Importar / Gerenciar Banco de Questões (ADM)</span>
+                  <div class="flex flex-wrap items-center gap-2">
+                    <label class="px-3 py-1.5 rounded-xl bg-emerald-600 text-white text-xs font-black cursor-pointer">
+                      📂 Subir .JSON do Banco
+                      <input type="file" accept=".json" multiple class="hidden" onchange="App.handleQuestionBankJsonFiles(this.files)" />
+                    </label>
+                    <button type="button" onclick="App.confirmClearQuestionBank()" class="px-3 py-1.5 rounded-xl bg-rose-100 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 text-xs font-black">
+                      🧹 Limpar Banco (${(state.questionBank || []).length})
+                    </button>
+                  </div>
+                </div>
+                <textarea id="qb-json-raw" rows="3" placeholder='Cole aqui um array JSON de questões ([{ "cargo": ["ag_adm"], "disciplina": "...", "enunciado": "...", "opcoes": [...], "respostaCorreta": "A" }])' class="w-full p-2.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs font-mono"></textarea>
+                <button type="button" onclick="App.importQuestionBankFromTextarea()" class="px-3.5 py-1.5 rounded-xl bg-indigo-600 text-white text-xs font-black">
+                  ✅ Importar JSON no Banco
+                </button>
+              </div>
+            ` : ''}
+
             <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
               <div>
                 <label class="text-[10px] font-black uppercase text-slate-400 block mb-1">Cargo</label>
@@ -3151,7 +3318,7 @@ const App = {
           <div class="bg-gradient-to-r from-amber-500 to-orange-500 text-slate-950 rounded-3xl p-5 flex flex-wrap items-center justify-between gap-3">
             <div>
               <h2 class="font-black text-lg">👑 Publicação Oficial Compartilhada ${state.hasUnpublishedChanges ? '• <span class="underline">Alterações Pendentes</span>' : ''}</h2>
-              <p class="text-xs font-semibold">Publica ${state.trails.length} trilha(s), ${questionBankCache.length} questão(ões), ${(state.adminFlashcardsCatalog || state.userFlashcards || []).length} flashcard(s) e ${customExams.length} simulado(s).</p>
+              <p class="text-xs font-semibold">Publica ${state.trails.length} trilha(s), ${(state.questionBank || []).length} questão(ões) no banco, ${(state.adminFlashcardsCatalog || state.userFlashcards || []).length} flashcard(s) e ${customExams.length} simulado(s).</p>
             </div>
             <button type="button" onclick="CloudSync.publishGlobalCatalog()" class="px-5 py-3 rounded-2xl bg-slate-950 text-white text-xs font-black">📢 Publicar para Todos</button>
           </div>
