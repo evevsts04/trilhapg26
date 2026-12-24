@@ -63,6 +63,67 @@ function resolveCanonicalDisciplineId(discId) {
 }
 
 // =========================================================================
+// CAMADA 1 & 2: FORMATAÇÃO SEGURA DE MARCAÇÕES E AUDITORIA DE QUESTÕES
+// =========================================================================
+function formatQuestionPromptHtml(rawText) {
+  const src = String(rawText || '');
+  const tokens = [];
+  const tokenized = src
+    .replace(/<(mark|u|strong|b)\b[^>]*>([\s\S]*?)<\/\1>/gi, (_, tag, inner) => {
+      const id = `@@QTOK_${tokens.length}@@`;
+      tokens.push({ tag: tag.toLowerCase(), inner: String(inner) });
+      return id;
+    })
+    .replace(/==([\s\S]+?)==|\[\[([\s\S]+?)\]\]/g, (_, a, b) => {
+      const id = `@@QTOK_${tokens.length}@@`;
+      tokens.push({ tag: 'mark', inner: String(a || b) });
+      return id;
+    });
+
+  let safe = escHtml(tokenized);
+
+  tokens.forEach((tok, idx) => {
+    const cleanInner = escHtml(tok.inner.replace(/<[^>]+>/g, ''));
+    const cls = tok.tag === 'u'
+      ? 'underline decoration-2 decoration-indigo-500 underline-offset-4 font-extrabold'
+      : 'px-1 py-0.5 rounded bg-amber-200/80 dark:bg-amber-500/25 text-slate-950 dark:text-amber-100 font-extrabold';
+    const html = tok.tag === 'u'
+      ? `<span class="${cls}">${cleanInner}</span>`
+      : `<mark class="${cls}">${cleanInner}</mark>`;
+    safe = safe.replace(`@@QTOK_${idx}@@`, html);
+  });
+
+  return safe.replace(/\n/g, '<br>');
+}
+
+function auditUnmarkedQuestionReferences() {
+  const refRegex = /\b(destacad[oa]s?|sublinhad[oa]s?|negrito|it[aá]lico|em destaque|entre aspas)\b/i;
+  const markRegex = /(==[\s\S]+?==|\[\[[\s\S]+?\]\]|<(mark|u|strong|b)\b)/i;
+  const findings = [];
+
+  const checkItem = (q, origin, trailId = '') => {
+    if (!q || !q.enunciado) return;
+    const text = String(q.enunciado);
+    if (refRegex.test(text) && !markRegex.test(text)) {
+      findings.push({
+        id: q.id || '',
+        origin,
+        trailId,
+        assunto: q.assunto || q.topicoRef || 'Geral',
+        trecho: text.slice(0, 140)
+      });
+    }
+  };
+
+  (state.questionBank || []).forEach((q) => checkItem(q, 'Banco de Questões'));
+  (state.trails || []).forEach((t) => {
+    (t.questions || []).forEach((q) => checkItem(q, `Trilha: ${t.title}`, t.id));
+  });
+
+  return findings;
+}
+
+// =========================================================================
 // 8. PLAYER (LEITURA + MARCAÇÃO MANUAL + REVISÃO RÁPIDA + QUIZ + FLASHCARDS)
 // =========================================================================
 const Player = {
@@ -935,7 +996,7 @@ const Player = {
             </div>
             <span class="text-[11px] font-extrabold text-indigo-600 dark:text-indigo-400">📝 Objetiva</span>
           </div>
-          <p class="text-sm sm:text-base font-bold leading-relaxed">${escHtml(q.enunciado)}</p>
+          <p class="text-sm sm:text-base font-bold leading-relaxed">${formatQuestionPromptHtml(q.enunciado)}</p>
           ${optionsHtml}
           ${examNavFooter}
         </div>
@@ -993,7 +1054,7 @@ const Player = {
     document.getElementById('q-feedback').innerHTML = `
       <div class="rounded-3xl border p-5 space-y-3 animate-fade-in ${correct ? 'bg-emerald-50 dark:bg-emerald-950/30 border-emerald-300 dark:border-emerald-800' : 'bg-rose-50 dark:bg-rose-950/30 border-rose-300 dark:border-rose-800'}">
         <p class="font-black text-sm ${correct ? 'text-emerald-700 dark:text-emerald-300' : 'text-rose-700 dark:text-rose-300'}">${correct ? `✅ Resposta Correta — Letra ${correctLetter}! (+10 XP)` : `❌ Gabarito: Letra ${correctLetter}`}</p>
-        ${q.fundamentacao ? `<div class="text-xs bg-white/90 dark:bg-slate-900/90 p-3.5 rounded-2xl border border-slate-200/80 dark:border-slate-700 leading-relaxed"><span class="font-black text-indigo-600 block mb-1">📖 Fundamentação:</span>${escHtml(q.fundamentacao)}</div>` : ''}
+        ${q.fundamentacao ? `<div class="text-xs bg-white/90 dark:bg-slate-900/90 p-3.5 rounded-2xl border border-slate-200/80 dark:border-slate-700 leading-relaxed"><span class="font-black text-indigo-600 block mb-1">📖 Fundamentação:</span>${formatQuestionPromptHtml(q.fundamentacao)}</div>` : ''}
         ${q.dicaBanca ? `<p class="text-xs font-bold text-amber-800 dark:text-amber-300">💡 Bizu: ${escHtml(q.dicaBanca)}</p>` : ''}
         ${srsBar}
       </div>
@@ -1170,8 +1231,8 @@ const Player = {
                       <span>Q${i + 1} • ${escHtml(discLabel)}</span>
                       <span class="${ok ? 'text-emerald-600' : 'text-rose-600'}">Marcada: ${chosL} | Gabarito: ${corrL}</span>
                     </div>
-                    <p class="font-bold">${escHtml(q.enunciado)}</p>
-                    ${q.fundamentacao ? `<p class="text-slate-600 dark:text-slate-300">📖 ${escHtml(q.fundamentacao)}</p>` : ''}
+                    <p class="font-bold">${formatQuestionPromptHtml(q.enunciado)}</p>
+                    ${q.fundamentacao ? `<p class="text-slate-600 dark:text-slate-300">📖 ${formatQuestionPromptHtml(q.fundamentacao)}</p>` : ''}
                   </div>
                 `;
               }).join('')}
@@ -2384,6 +2445,39 @@ const App = {
     state.userFlashcards = Array.from(usrMap.values());
     return collected.length;
   },
+  openAuditQuestionMarksModal() {
+    if (!isAdminUser()) {
+      showToast('🔒 Acesso restrito ao Administrador.', 'error');
+      return;
+    }
+    const items = auditUnmarkedQuestionReferences();
+    Modal.open(`
+      <div class="space-y-4">
+        <div class="flex items-center justify-between">
+          <h3 class="font-black text-base">🔎 Auditoria de Marcações em Questões</h3>
+          <button type="button" onclick="Modal.close()" class="text-slate-400 font-bold">✕</button>
+        </div>
+        <p class="text-xs text-slate-500">
+          Encontradas <strong>${items.length}</strong> questão(ões) citando destaque/sublinhado/negrito/itálico sem marcação explícita.
+        </p>
+        <div class="space-y-2 max-h-80 overflow-y-auto">
+          ${items.length === 0
+            ? '<p class="text-xs font-bold text-emerald-600 py-3">Nenhuma pendência encontrada.</p>'
+            : items.map((it) => `
+              <div class="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 text-xs space-y-1">
+                <div class="flex items-center justify-between gap-2 font-black text-indigo-600 dark:text-indigo-400">
+                  <span>${escHtml(it.origin)}</span>
+                  <span class="text-[10px] text-slate-400">${escHtml(it.assunto)}</span>
+                </div>
+                <p class="font-semibold">${escHtml(it.trecho)}${it.trecho.length >= 140 ? '...' : ''}</p>
+              </div>
+            `).join('')
+          }
+        </div>
+      </div>
+    `);
+  },
+
   // =======================================================================
   // AÇÕES DE TRILHAS, QUESTÕES E DISCIPLINAS
   // =======================================================================
@@ -3133,7 +3227,7 @@ const App = {
                         <span class="font-black text-indigo-600 dark:text-indigo-400">${escHtml(discShort)} • ${escHtml(q.assunto || 'Geral')}</span>
                         <span class="px-2 py-0.5 rounded-lg text-[10px] font-black ${diffBadge.cls}">${diffBadge.label}</span>
                       </div>
-                      <p class="font-semibold">${escHtml(q.enunciado)}</p>
+                      <p class="font-semibold">${formatQuestionPromptHtml(q.enunciado)}</p>
                     </div>
                   `;
                 }).join('')
@@ -3269,7 +3363,7 @@ const App = {
           <h2 class="font-black text-lg">📕 Caderno de Erros (${errQs.length})</h2>
           <button type="button" onclick="App.startErrorsPractice()" class="px-4 py-2 rounded-xl bg-rose-600 text-white text-xs font-black ${errQs.length ? '' : 'opacity-40'}" ${errQs.length ? '' : 'disabled'}>▶ Treinar Erros</button>
         </div>
-        ${errQs.length === 0 ? '<p class="text-xs text-slate-400 text-center py-6">Nenhuma questão errada pendente no momento.</p>' : errQs.map((q) => `<div class="bg-white dark:bg-slate-900 rounded-2xl border border-rose-200 p-4 text-xs"><p class="font-bold">${escHtml(q.enunciado)}</p></div>`).join('')}
+        ${errQs.length === 0 ? '<p class="text-xs text-slate-400 text-center py-6">Nenhuma questão errada pendente no momento.</p>' : errQs.map((q) => `<div class="bg-white dark:bg-slate-900 rounded-2xl border border-rose-200 p-4 text-xs"><p class="font-bold">${formatQuestionPromptHtml(q.enunciado)}</p></div>`).join('')}
       </div>
     `;
   },
@@ -3304,6 +3398,7 @@ const App = {
             <button type="button" onclick="PWAInstaller.promptInstall()" class="px-3.5 py-2 rounded-xl bg-indigo-600 text-white text-xs font-extrabold">📲 Instalar App</button>
             <button type="button" onclick="App.exportBackup()" class="px-3.5 py-2 rounded-xl bg-emerald-600 text-white text-xs font-extrabold">⬇️ Exportar Backup</button>
             ${admin ? `
+              <button type="button" onclick="App.openAuditQuestionMarksModal()" class="px-3.5 py-2 rounded-xl bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 text-xs font-extrabold">🔎 Auditar Marcações</button>
               <label class="px-3.5 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-extrabold cursor-pointer">
                 ⬆️ Restaurar Backup
                 <input name="restore-backup-file" type="file" accept=".json" class="hidden" onchange="App.importBackup(this.files[0])" />
